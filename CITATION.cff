@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below, and credit the data providers listed in README.md."
+title: "Rainbow (Arcobaleno): the same object from radio waves to X-rays, aligned pixel by pixel"
+authors:
+  - family-names: Battistel
+    given-names: Edoardo
+version: "2.1"
+date-released: 2026-11-11
+license: BSD-3-Clause
+repository-code: "https://github.com/EDOKILLER/rainbow-radio-to-xrays"
+keywords:
+  - multiwavelength
+  - SkyView
+  - false colour
+  - MAST
+  - Chandra

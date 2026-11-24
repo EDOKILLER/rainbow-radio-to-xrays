@@ -1,0 +1,77 @@
+ARCOBALENO 2.1 – lo stesso oggetto dal radio ai raggi X
+© 2026 Edoardo Battistel
+
+COSA FA
+Scrivi il nome di un oggetto (es. M 82, Cygnus A, M 1) oppure le coordinate
+«AR, Dec» in gradi, scegli il campo in primi e premi «Scarica da SkyView».
+Prima il nome viene trasformato in coordinate con NED; molti nomi italiani
+sono tradotti da soli (Cassiopea A, Cigno A, Nebulosa del Granchio, Andromeda,
+Orione, Pleiadi…). Se il nome non si trova, il programma lo dice subito.
+Il programma chiede a SkyView (NASA/GSFC) sei immagini già allineate (stesso
+centro, stesso campo, stessi pixel):
+
+  1. Radio .................. VLA FIRST (21 cm); se non copre l'oggetto VLA NVSS,
+                               poi Green Bank GB6 (6 cm), WENSS (92 cm), TGSS (2 m)
+  2. Infrarosso medio, 22 µm  WISE
+  3. Infrarosso vicino, 2,2 µm 2MASS K
+  4. Visibile (rosso) ....... DSS2 rosso
+  5. Ultravioletto .......... GALEX NUV, GALEX FUV, poi Swift UVOT (UVW1, UVM2)
+  6. Raggi X ................ ROSAT PSPC puntato, Swift XRT, poi ROSAT All-Sky Survey
+La lunghezza d'onda scritta nell'immagine è quella della survey usata davvero.
+
+Ogni richiesta ha un tempo massimo (2 minuti; 10 minuti in tutto): una survey che
+non risponde non blocca le altre. Al massimo 2 richieste alla volta. Se SkyView
+risponde «Too Many Processes» (sovraccarico) il programma aspetta (8, 16, 32,
+60 secondi) e riprova la stessa survey; se resta sovraccarico, le bande mancanti
+dicono «SkyView sovraccarico» e il pulsante «Riprova le mancanti» le richiede
+più tardi senza riscaricare le altre. Le zone senza dati sono tratteggiate in grigio.
+
+ALTA RISOLUZIONE (dalla 2.0)
+Dopo lo scaricamento da SkyView, il pulsante «Alta risoluzione…» cerca negli
+archivi veri immagini migliori dello stesso campo:
+  MAST: Hubble, JWST, GALEX, Spitzer, Pan-STARRS      HEASARC: Chandra
+Ogni file va nella sua banda secondo la lunghezza d'onda. Si apre una tabella con
+telescopio, filtro, quanta parte del campo copre e la DIMENSIONE del file: spunti
+tu cosa scaricare (il migliore per banda è già proposto) e premi «Scarica e usa».
+I file vanno in una cartella temporanea, vengono riproiettati sulla griglia di
+SkyView (stesso centro, campo e pixel), uniti se sono più d'uno nella stessa banda
+e poi CANCELLATI. Dove l'alta risoluzione non arriva resta SkyView, raccordato nei
+toni; il bordo del campo ad alta risoluzione è tratteggiato. «Torna a SkyView»
+(nella stessa tabella) rimette le immagini di SkyView.
+Il file scarica_fits.sh contiene anche gli indirizzi dei file originali degli
+archivi, per scaricarli di nuovo per AutoAstroPipe.
+Attenzione: i file di Hubble e JWST possono pesare centinaia di MB o più.
+
+DOVE SALVA
+~/Scrivania/Astronomia/Arcobaleno/<oggetto>/  (si cambia con «Cambia cartella…»)
+  1_radio_….png … 6_x_….png    una immagine per banda
+  arcobaleno_falsi_colori.png  tutte le bande insieme, ognuna col suo colore
+  tre_mondi.png                infrarosso in rosso, visibile in verde, raggi X in blu
+  arcobaleno_<oggetto>.mp4     il video (pulsante «Crea video»)
+  scarica_fits.sh              scarica i FITS quando servono (per AutoAstroPipe):
+                                 bash scarica_fits.sh          (stessi pixel)
+                                 bash scarica_fits.sh 1500     (più pixel)
+                               i FITS finiscono nella sottocartella fits/
+  info.txt                     survey usate, copertura, centro
+
+LA FINESTRA
+- Cursore in basso: sfoglia lo spettro, sfumando da una banda all'altra.
+  «▶ Sfoglia» lo fa scorrere da solo.
+- Riga «Vista» sotto il cursore: bande, Arcobaleno (falsi colori), Tre mondi;
+  «Bianco e nero» toglie la tinta di ogni banda. I pulsanti crescono col testo.
+- L'elenco delle bande a destra scorre con la rotella se non ci sta.
+- «Dimensione testo»: da 100 a 200 % (predefinita 150 %).
+
+COMPILARE E INSTALLARE (Ubuntu)
+  bash crea_eseguibile.sh
+fa l'autotest, compila con ~/Claude/Astropy/venv_compila, riprova l'eseguibile
+e mette l'icona nel menu e sul desktop (StartupWMClass=Arcobaleno).
+
+PROVE
+  Arcobaleno --autotest        senza rete: lettura FITS, ripieghi tra survey,
+                               immagini, .sh, video, finestra (5 secondi)
+  Arcobaleno --autotest-rete   scarica davvero M 82 da SkyView
+Il rapporto è in autotest_arcobaleno.txt nella cartella da cui si lancia.
+
+Se non parte dall'icona: ~/.local/bin/Arcobaleno 2>&1 | tee avvio.txt
+Il video usa ffmpeg (sudo apt install ffmpeg); senza ffmpeg crea una GIF.
