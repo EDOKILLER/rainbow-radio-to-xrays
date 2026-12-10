@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 1.0 – lo stesso oggetto dal radio ai raggi X.
+Arcobaleno 1.1 – lo stesso oggetto dal radio ai raggi X.
 
 Scrivi il nome di un oggetto (es. «M 82»), premi «Scarica da SkyView»: il
 programma scarica sei bande già allineate, le salva come PNG con le composizioni
@@ -577,6 +577,14 @@ def autotest(con_rete=False):
             a = np.arange(12 * 10, dtype=np.float32).reshape(10, 12)
             b, h = M.leggi_fits(fits_finto(a))
             verifica(np.allclose(a, b) and abs(h["CRVAL2"] - 69.67938) < 1e-6, "lettura FITS (BITPIX -32, orientamento)")
+            # 1b) nucleo saturo (buco interno) riempito, bordo senza dati lasciato tratteggiato
+            yy, xx = np.mgrid[0:200, 0:200]
+            g = 100 * np.exp(-((xx - 100) ** 2 + (yy - 100) ** 2) / 50.0) + np.random.default_rng(0).normal(0, .1, (200, 200))
+            g[97:104, 97:104] = np.nan
+            g[:, :10] = np.nan
+            im, sc, inf = M.prepara_banda(g)
+            verifica(inf["buchi_riempiti"] == 49 and im[100, 100] > 0.95 and not sc[100, 100] and sc[:, :10].all(),
+                     "nucleo saturo riempito, bordo senza dati tratteggiato")
             # 2) scaricamento simulato: HTML d'errore, tempo scaduto, zona vuota, survey di riserva
             originale = M._scarica
             prova = M.dati_di_prova(pixel=300)

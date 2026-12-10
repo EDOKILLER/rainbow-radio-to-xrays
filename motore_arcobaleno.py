@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 1.0 – motore (senza Tk e senza astropy).
+Arcobaleno 1.1 – motore (senza Tk e senza astropy).
 
 Scarica da SkyView (NASA/GSFC) lo stesso campo di cielo in sei bande, dal radio
 ai raggi X, già allineate sulla stessa griglia; le prepara per la visione
@@ -31,7 +31,7 @@ try:
 except Exception:  # pragma: no cover - scipy c'è sia sul PC sia qui
     ndimage = None
 
-VERSIONE = "1.0"
+VERSIONE = "1.1"
 FIRMA = "© 2026 Edoardo Battistel"
 AGENTE = f"Arcobaleno/{VERSIONE} (programma didattico Astropy)"
 SKYVIEW = "https://skyview.gsfc.nasa.gov/cgi-bin/images"
@@ -173,15 +173,55 @@ def zone_non_coperte(a):
     return nan | grandi
 
 
+def buchi_interni(scoperto, frazione_max=0.01):
+    """Piccole zone senza dati chiuse dentro l'immagine (es. nucleo saturo di WISE)."""
+    if ndimage is None or not scoperto.any():
+        return np.zeros_like(scoperto)
+    etich, n = ndimage.label(scoperto)
+    if n == 0:
+        return np.zeros_like(scoperto)
+    bordo = np.unique(np.concatenate([etich[0], etich[-1], etich[:, 0], etich[:, -1]]))
+    dim = np.bincount(etich.ravel())
+    lim = frazione_max * scoperto.size
+    buone = np.zeros(n + 1, bool)
+    buone[1:] = dim[1:] <= lim
+    buone[bordo] = False
+    return buone[etich]
+
+
+def riempi_buchi(a, buchi, scoperto):
+    """Riempie ogni buco col valore più alto dei pixel buoni intorno (un nucleo saturo è il punto più luminoso)."""
+    a = a.copy()
+    etich, n = ndimage.label(buchi)
+    for k, sl in enumerate(ndimage.find_objects(etich), 1):
+        if sl is None:
+            continue
+        y0, y1 = max(sl[0].start - 4, 0), min(sl[0].stop + 4, a.shape[0])
+        x0, x1 = max(sl[1].start - 4, 0), min(sl[1].stop + 4, a.shape[1])
+        comp = etich[y0:y1, x0:x1] == k
+        anello = ndimage.binary_dilation(comp, iterations=3) & ~comp & ~scoperto[y0:y1, x0:x1]
+        v = a[y0:y1, x0:x1][anello]
+        v = v[np.isfinite(v)]
+        if v.size:
+            blocco = a[y0:y1, x0:x1]
+            blocco[comp] = float(v.max())
+    return a
+
+
 def prepara_banda(a, liscia_arcsec=0.0, pixel_arcsec=1.0):
     """Da immagine grezza a valori 0–1 (scala asinh). Restituisce (img, scoperto, info)."""
     scoperto = zone_non_coperte(a)
+    buchi = buchi_interni(scoperto)
+    n_buchi = int(buchi.sum())
+    if n_buchi:
+        a = riempi_buchi(a, buchi, scoperto)
+        scoperto = scoperto & ~buchi
     valido = ~scoperto
     copertura = float(valido.mean())
     h, w = a.shape
     c = valido[h // 2 - h // 10:h // 2 + h // 10 + 1, w // 2 - w // 10:w // 2 + w // 10 + 1]
     copertura_centro = float(c.mean()) if c.size else 0.0
-    info = dict(copertura=copertura, copertura_centro=copertura_centro)
+    info = dict(copertura=copertura, copertura_centro=copertura_centro, buchi_riempiti=n_buchi)
     if valido.sum() < 100:
         return None, scoperto, info
     a = np.where(valido, a, np.nan)
@@ -367,16 +407,51 @@ def colora(banda, grigio=False):
     return rgb.astype(np.float32)
 
 
+SOGLIA_AREA = 0.25   # livello a cui si misura «quanto è estesa» una banda
+PAVIMENTO = 0.05     # sotto questo valore è fondo cielo: non va schiarito
+
+
+def bilancia(ris):
+    """
+    Per le composizioni: rende comparabili le bande.
+    Una banda compatta (radio, WISE, X) ha pochi pixel luminosi e sparisce accanto al
+    visibile, pieno di stelle e di disco. Si misura per ogni banda la frazione di pixel
+    sopra SOGLIA_AREA; le bande più compatte vengono schiarite (gamma tra 0,4 e 1) verso
+    il 60 % della banda più estesa, solo sopra il fondo cielo. Nessuna banda viene scurita. Restituisce {chiave: immagine 0–1}.
+    """
+    pres = ris.presenti
+    if not pres:
+        return {}
+    frazioni = {b.chiave: float((b.img > SOGLIA_AREA).mean()) for b in pres}
+    # si schiariscono solo le bande compatte, verso il 60 % della banda più estesa
+    obiettivo = max(0.6 * max(frazioni.values()), 0.01)
+    out = {}
+    gamma = {}
+    for b in pres:
+        y = np.clip((b.img - PAVIMENTO) / (1 - PAVIMENTO), 0, 1)
+        q = float(np.percentile(y, 100 * (1 - obiettivo)))
+        if 0.002 < q < 0.999:
+            g = math.log(SOGLIA_AREA) / math.log(q)
+        else:
+            g = 1.0
+        g = min(max(g, 0.40), 1.0)
+        gamma[b.chiave] = round(g, 2)
+        out[b.chiave] = np.power(y, g, dtype=np.float32)
+    ris.gamma_composizioni = gamma
+    return out
+
+
 def composizione_arcobaleno(ris):
-    """Tutte le bande insieme, ciascuna col suo colore (fusione «screen»)."""
+    """Tutte le bande insieme, ciascuna col suo colore (fusione «screen»), dopo il bilanciamento."""
     pres = ris.presenti
     if not pres:
         return None
+    bil = bilancia(ris)
     h, w = pres[0].img.shape
     resto = np.ones((h, w, 3), np.float32)
     for b in pres:
         c = np.array(b.colore, np.float32) / 255.0
-        resto *= 1 - np.clip(b.img * 0.9, 0, 1)[..., None] * c
+        resto *= 1 - np.clip(bil[b.chiave] * 0.85, 0, 1)[..., None] * c
     return np.clip(1 - resto, 0, 1)
 
 
@@ -396,14 +471,17 @@ def composizione_tre_mondi(ris):
     usate = [x for x in (r, g, bl) if x is not None]
     if len(usate) < 2:
         return None, []
+    bil = bilancia(ris)
     h, w = usate[0].img.shape
     z = np.zeros((h, w), np.float32)
-    R = r.img if r else z
-    G = g.img if g else z
-    B = bl.img if bl else z
+    R = bil[r.chiave] if r else z
+    G = bil[g.chiave] if g else z
+    B = bil[bl.chiave] if bl else z
+    # il visibile è il più «pieno» (disco e stelle): un po' attenuato, poca luce nei canali vicini
     scr = lambda a, b: 1 - (1 - a) * (1 - b)
-    rgb = np.stack([scr(R, 0.35 * G), G * 0.95, scr(B, 0.30 * G)], axis=-1)
-    parti = [f"{x.nome.lower()} in {c}" for x, c in ((r, "rosso"), (g, "verde"), (bl, "blu")) if x]
+    rgb = np.stack([scr(R, 0.15 * G), 0.80 * G, scr(B, 0.12 * G)], axis=-1)
+    minuscola = lambda t: t[:1].lower() + t[1:]
+    parti = [f"{minuscola(x.nome)} in {c}" for x, c in ((r, "rosso"), (g, "verde"), (bl, "blu")) if x]
     return np.clip(rgb, 0, 1).astype(np.float32), parti
 
 
