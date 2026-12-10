@@ -1,5 +1,5 @@
 #!/bin/bash
-# Arcobaleno 2.0 – compila, prova e installa (icona sul desktop e nel menu)
+# Arcobaleno 2.1 – compila, prova e installa (icona sul desktop e nel menu)
 # © 2026 Edoardo Battistel
 set -e
 cd "$(dirname "$0")"

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 2.0 – lo stesso oggetto dal radio ai raggi X.
+Arcobaleno 2.1 – lo stesso oggetto dal radio ai raggi X.
 
 Scrivi il nome di un oggetto (es. «M 82»), premi «Scarica da SkyView»: il
 programma scarica sei bande già allineate, le salva come PNG con le composizioni
@@ -924,10 +924,10 @@ def autotest(con_rete=False):
                 rac, decc = g.pix2world(np.array([n / 4]), np.array([(n - 1) / 2]))
                 righe_cone = [
                     dict(obsid="1", obs_collection="HST", dataproduct_type="image", intentType="science",
-                         dataRights="PUBLIC", instrument_name="ACS/WFC", filters="F555W", em_min=5e-7, em_max=6e-7,
+                         dataRights="PUBLIC", instrument_name="ACS/WFC", filters="F555W", em_min=500.0, em_max=600.0,
                          s_region=poli, calib_level=3, t_min=55000, t_exptime=1000, obs_id="j1"),
                     dict(obsid="2", obs_collection="JWST", dataproduct_type="image", intentType="science",
-                         dataRights="PUBLIC", instrument_name="NIRSPEC", filters="F100LP", em_min=1e-6, em_max=2e-6,
+                         dataRights="PUBLIC", instrument_name="NIRSPEC", filters="F100LP", em_min=1000.0, em_max=2000.0,
                          s_region=poli, calib_level=3, t_min=59000, t_exptime=100, obs_id="n1")]
                 prodotti = [dict(productFilename="j1_wht.fits", dataURI="mast:HST/product/j1_wht.fits", size=9,
                                  productType="SCIENCE", calib_level=3),

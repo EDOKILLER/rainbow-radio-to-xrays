@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 2.0 – motore (senza Tk e senza astropy).
+Arcobaleno 2.1 – motore (senza Tk e senza astropy).
 
 Scarica da SkyView (NASA/GSFC) lo stesso campo di cielo in sei bande, dal radio
 ai raggi X, già allineate sulla stessa griglia; le prepara per la visione
@@ -33,7 +33,7 @@ try:
 except Exception:  # pragma: no cover - scipy c'è sia sul PC sia qui
     ndimage = None
 
-VERSIONE = "2.0"
+VERSIONE = "2.1"
 FIRMA = "© 2026 Edoardo Battistel"
 AGENTE = f"Arcobaleno/{VERSIONE} (programma didattico Astropy)"
 SKYVIEW = "https://skyview.gsfc.nasa.gov/cgi-bin/images"

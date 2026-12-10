@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 2.0 – «Alta risoluzione».
+Arcobaleno 2.1 – «Alta risoluzione».
 
 Dopo lo scaricamento da SkyView, cerca negli archivi veri immagini migliori dello
 stesso campo, banda per banda:
@@ -112,8 +112,9 @@ def mast(servizio, parametri, annulla=None, pagine=5000):
 
 
 def _leggi_votable(b):
+    """VOTable in testo (TABLEDATA) o binaria (BINARY/BINARY2, letta con astropy)."""
     import xml.etree.ElementTree as ET
-    campi, righe = [], []
+    campi, righe, binaria = [], [], False
     for _, el in ET.iterparse(io.BytesIO(b), events=("end",)):
         tag = el.tag.rsplit("}", 1)[-1]
         if tag == "FIELD":
@@ -121,8 +122,25 @@ def _leggi_votable(b):
         elif tag == "TR":
             righe.append(dict(zip(campi, [(td.text or "").strip() for td in el])))
             el.clear()
+        elif tag in ("BINARY", "BINARY2"):
+            binaria = True
         elif tag == "INFO" and el.get("value", "").upper() == "ERROR":
             raise ValueError("errore di HEASARC: " + (el.text or "")[:200])
+    if binaria and not righe:
+        from astropy.io.votable import parse_single_table
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            t = parse_single_table(io.BytesIO(b)).to_table()
+        for r in t:
+            d = {}
+            for c in t.colnames:
+                v = r[c]
+                if hasattr(v, "mask") and v.mask:
+                    v = ""
+                elif isinstance(v, bytes):
+                    v = v.decode("utf-8", "replace")
+                d[c.lower()] = str(v).strip()
+            righe.append(d)
     return righe
 
 
@@ -310,6 +328,30 @@ def banda_da_lunghezza(um):
     return None
 
 
+def lunghezza_um(em_min, em_max):
+    """Lunghezza d'onda centrale in µm. MAST (CAOM) dà em_min/em_max in nanometri,
+    ObsCore in metri: si riconosce l'unità dal valore (luce da 1 nm a 1 mm)."""
+    a, b = _f(em_min), _f(em_max)
+    if a is None or b is None:
+        return None
+    m = (a + b) / 2
+    if m <= 0:
+        return None
+    if m < 1e-3:            # metri (5e-7 = 0,5 µm)
+        return m * 1e6
+    if m < 1e7:             # nanometri (550 = 0,55 µm)
+        return m / 1000.0
+    return None
+
+
+def _conta(scarti, motivo):
+    scarti[motivo] = scarti.get(motivo, 0) + 1
+
+
+def _testo_scarti(scarti):
+    return ", ".join(f"{n} {m}" for m, n in sorted(scarti.items(), key=lambda x: -x[1])[:8])
+
+
 def testo_lunghezza(um):
     if um >= 1:
         return f"{um:.1f} µm".replace(".", ",")
@@ -412,40 +454,56 @@ def cerca_mast(ris, griglia, avviso, annulla):
     raggio = min(ris.campo_arcmin / 60.0 / 2.0, 0.25)
     avviso(f"MAST: cerco immagini entro {raggio * 60:.1f}′ (Hubble, JWST, GALEX, Spitzer, Pan-STARRS)…")
     righe = mast("Mast.Caom.Cone", {"ra": ris.ra, "dec": ris.dec, "radius": raggio}, annulla)
+    avviso(f"MAST: {len(righe)} osservazioni nel cono")
+    if righe:
+        r0 = righe[0]
+        avviso("MAST, esempio: " + ", ".join(f"{k}={str(r0.get(k))[:40]}" for k in (
+            "obs_collection", "dataproduct_type", "intentType", "dataRights", "calib_level", "em_min", "em_max",
+            "instrument_name", "filters") if k in r0) + f"; s_region={str(r0.get('s_region'))[:60]}")
     oggi = (dt.datetime.now(dt.timezone.utc) - MJD_0).total_seconds() / 86400
     punti = griglia.punti_campione()
-    out = []
+    out, scarti = [], {}
     for r in righe:
         coll = str(r.get("obs_collection", "")).upper()
         if coll not in COLLEZIONI:
+            _conta(scarti, f"collezione {coll or '?'}")
             continue
         if str(r.get("dataproduct_type", "")).lower() != "image":
+            _conta(scarti, "non immagine")
             continue
         if str(r.get("intentType", "science")).lower() not in ("science", ""):
+            _conta(scarti, "calibrazione")
             continue
         if str(r.get("dataRights", "PUBLIC")).upper() not in ("PUBLIC", ""):
+            _conta(scarti, "riservata")
             continue
         if (_f(r.get("t_obs_release"), 0) or 0) > oggi:
+            _conta(scarti, "non ancora rilasciata")
             continue
         strum = str(r.get("instrument_name", ""))
         if any(x in strum.upper() for x in ("STIS", "NICMOS", "FOC", "FGS", "COS", "NIRSPEC", "FOS", "HSP", "GHRS")):
+            _conta(scarti, f"strumento {strum.split('/')[0]}")
             continue
         liv = int(_f(r.get("calib_level"), 0) or 0)
         if coll in ("HST", "JWST") and liv < 3:
+            _conta(scarti, f"livello {liv}")
             continue
-        a, b = _f(r.get("em_min")), _f(r.get("em_max"))
-        if a is None or b is None:
+        um = lunghezza_um(r.get("em_min"), r.get("em_max"))
+        if um is None:
+            _conta(scarti, "lunghezza d'onda mancante")
             continue
-        um = (a + b) / 2 * 1e6
         banda = banda_da_lunghezza(um)
         if banda is None:
+            _conta(scarti, f"fuori dalle bande ({testo_lunghezza(um)})" if um < 1000 else "fuori dalle bande")
             continue
         forme = leggi_s_region(r.get("s_region"))
         cop = copertura(forme, griglia, punti)
         cont = contiene_punto(forme, ris.ra, ris.dec)
-        if cop is not None and cop < 0.02:
+        if cop is not None and cop < 0.01:
+            _conta(scarti, "copre meno dell'1% del campo")
             continue
         if cop is None and cont is False:
+            _conta(scarti, "impronta fuori dal campo")
             continue
         tel = COLLEZIONI[coll]
         out.append(_candidato(
@@ -453,7 +511,7 @@ def cerca_mast(ris, griglia, avviso, annulla):
             lunghezza=testo_lunghezza(um), copertura=cop, contiene=cont, data=_data_mjd(r.get("t_min")),
             esposizione=_f(r.get("t_exptime"), 0) or 0, livello=liv, obsid=str(r.get("obsid", "")),
             obs_id=str(r.get("obs_id", "")), tipo="mast", url=str(r.get("dataURL", ""))))
-    avviso(f"MAST: {len(out)} immagini utili")
+    avviso(f"MAST: {len(out)} immagini utili" + (f"; scartate: {_testo_scarti(scarti)}" if scarti else ""))
     return out
 
 
@@ -462,28 +520,41 @@ def cerca_chandra(ris, griglia, avviso, annulla):
     r_deg = min(ris.campo_arcmin / 60.0 / 2.0, 0.15)
     dove = f"CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', {ris.ra:.5f}, {ris.dec:.5f}, {r_deg:.4f})) = 1"
     righe = interroga_heasarc("SELECT * FROM chanmaster WHERE " + dove, annulla)
+    avviso(f"HEASARC: {len(righe)} osservazioni Chandra nel cerchio (formato {_formato_heasarc[0] or 'predefinito'})")
+    if righe:
+        r0 = righe[0]
+        avviso("HEASARC, esempio: " + ", ".join(f"{k}={str(r0.get(k))[:25]}" for k in (
+            "obsid", "datalinkid", "detector", "instrument", "grating", "status", "ra", "dec", "exposure") if k in r0))
     punti = griglia.punti_campione()
-    out = []
+    out, scarti = [], {}
     for r in righe:
-        det = (r.get("detector") or r.get("instrument") or "").upper()
+        det = (r.get("detector") or r.get("instrument") or r.get("instrume") or "").upper()
         gr = (r.get("grating") or "NONE").upper()
         stato = (r.get("status") or "archived").lower()
-        if "ACIS" not in det or gr not in ("NONE", "NULL", "N/A", "NO", ""):
+        if "ACIS" not in det:
+            _conta(scarti, f"non ACIS ({det or 'vuoto'})")
+            continue
+        if gr not in ("NONE", "NULL", "N/A", "NO", ""):
+            _conta(scarti, f"reticolo {gr}")
             continue
         if stato in ("scheduled", "unobserved", "canceled", "cancelled", "untriggered", "observed"):
+            _conta(scarti, f"stato {stato}")
             continue
         try:
             obsid = int(float(r.get("obsid") or r.get("obs_id") or r.get("datalinkid")))
         except (TypeError, ValueError):
+            _conta(scarti, "obsid illeggibile")
             continue
         ra_o, dec_o = _f(r.get("ra")), _f(r.get("dec"))
         if ra_o is None or dec_o is None:
+            _conta(scarti, "coordinate mancanti")
             continue
         # «cntr_img2»: 1024 × 1024 pixel da 0,492″ centrati sul puntamento (≈ 8,4′)
         lato = 1024 * 0.492 / 3600
         forme = [("BOX", [ra_o, dec_o, lato, lato])]
         cop = copertura(forme, griglia, punti)
         if not cop or cop < 0.02:
+            _conta(scarti, "fuori dal campo")
             continue
         t = _f(r.get("time") or r.get("start_date"))
         out.append(_candidato(
@@ -492,7 +563,7 @@ def cerca_chandra(ris, griglia, avviso, annulla):
             data=_data_mjd(t) if t and 40000 < t < 80000 else "", esposizione=_f(r.get("exposure"), 0) or 0,
             livello=3, obsid=str(obsid), tipo="chandra", dimensione=4_300_000, nota="dimensione stimata",
             nome_file=f"chandra_{obsid}_cntr_img2.fits"))
-    avviso(f"HEASARC: {len(out)} osservazioni Chandra utili")
+    avviso(f"HEASARC: {len(out)} osservazioni Chandra utili" + (f"; scartate: {_testo_scarti(scarti)}" if scarti else ""))
     return out
 
 

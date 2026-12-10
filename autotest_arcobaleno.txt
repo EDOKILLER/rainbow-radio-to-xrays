@@ -1,4 +1,4 @@
-Arcobaleno 2.0 – autotest con rete – 11/11/2026 11:32
+Arcobaleno 2.1 – autotest con rete – 11/11/2026 11:41
 Python 3.14.4, numpy 2.3.5, eseguibile: True
 ffmpeg: /usr/bin/ffmpeg
 «Cassiopea A» → «Cassiopeia A» (nome usato dai cataloghi)
@@ -11,21 +11,23 @@ NED: «M 82» = Messier 082, AR 148.97050°, Dec +69.67948°
 Scarico «M 82» da SkyView: campo 15′, 600 × 600 pixel
 Radio: chiedo VLA FIRST a SkyView («VLA FIRST (1.4 GHz)»)…
 Infrarosso medio: chiedo WISE a SkyView («WISE 22»)…
+Infrarosso medio: SkyView è sovraccarico, aspetto 8 s e riprovo la stessa survey
+Radio: SkyView è sovraccarico, aspetto 16 s e riprovo la stessa survey
 Radio: VLA FIRST non ha restituito un FITS (il FITS non contiene un'immagine; «SIMPLE = T /Primary Header created by MWRFITS v1.4 BITPIX = 16 / NAXIS = 1 / NAXIS1 = 1 /»)
 Radio: chiedo VLA NVSS a SkyView («NVSS»)…
-Infrarosso medio: WISE ✓ (copertura 100%)
-Infrarosso vicino: chiedo 2MASS K a SkyView («2MASS-K»)…
 Radio: VLA NVSS ✓ (copertura 100%)
+Infrarosso vicino: chiedo 2MASS K a SkyView («2MASS-K»)…
+Infrarosso medio: WISE ✓ (copertura 100%)
 Visibile: chiedo DSS2 rosso a SkyView («DSS2 Red»)…
-Visibile: DSS2 rosso ✓ (copertura 100%)
-Ultravioletto: chiedo GALEX NUV a SkyView («GALEX Near UV»)…
 Infrarosso vicino: 2MASS K ✓ (copertura 100%)
+Ultravioletto: chiedo GALEX NUV a SkyView («GALEX Near UV»)…
+Visibile: DSS2 rosso ✓ (copertura 100%)
 Raggi X: chiedo ROSAT PSPC a SkyView («PSPC 0.6 Deg-Int»)…
-Ultravioletto: GALEX NUV ✓ (copertura 100%)
 Raggi X: ROSAT PSPC ✓ (copertura 100%)
+Ultravioletto: GALEX NUV ✓ (copertura 100%)
 Centro: AR 148.97050°, Dec +69.67948°
 Bande disponibili: 6 su 6
-  tempo: 54 s
+  tempo: 89 s
   Radio              NVSS                 ok, copertura 100%
   Infrarosso medio   WISE 22              ok, copertura 100%
   Infrarosso vicino  2MASS-K              ok, copertura 100%
@@ -35,15 +37,40 @@ Bande disponibili: 6 su 6
   OK    almeno 4 bande scaricate (6)
 MAST: cerco immagini entro 7.5′ (Hubble, JWST, GALEX, Spitzer, Pan-STARRS)…
 HEASARC: cerco osservazioni Chandra ACIS…
-HEASARC: 0 osservazioni Chandra utili
-MAST: 0 immagini utili
-Alta risoluzione: 0 file possibili in 0 bande
-  ERRORE alta risoluzione: file trovati in 0 bande (14 s)
+HEASARC: 68 osservazioni Chandra nel cerchio (formato votable)
+HEASARC, esempio: datalinkid=10544, detector=ACIS-S, grating=NONE, status=archived, ra=148.97583, dec=69.64936, exposure=74510.0
+HEASARC: 40 osservazioni Chandra utili; scartate: 14 non ACIS (HRC-I), 9 stato unobserved, 3 reticolo HETG, 2 non ACIS (HRC-S)
+MAST: 4164 osservazioni nel cono
+MAST, esempio: obs_collection=TESS, dataproduct_type=image, intentType=science, dataRights=PUBLIC, calib_level=3, em_min=600, em_max=1000, instrument_name=Photometer, filters=TESS; s_region=POLYGON 128.90287100 66.36710400 133.75789600 77.75692100 17
+MAST: 715 immagini utili; scartate: 642 collezione HLSP, 631 collezione HLA, 557 calibrazione, 379 collezione SWIFT, 378 copre meno dell'1% del campo, 343 non immagine, 178 strumento NICMOS, 176 lunghezza d'onda mancante
+MAST: leggo nomi e dimensioni dei file di 32 osservazioni…
+Alta risoluzione: 25 file possibili in 5 bande
+    ir_vicino  JWST       NIRCAM/IMAGE   F115W        copre  34%    114 MB  jw05145019001_02101_00003_nrca3_i2d.fits
+    ir_vicino  JWST       NIRCAM/IMAGE   F200W        copre  34%    114 MB  jw05145019002_04101_00001_nrca3_i2d.fits
+    ir_vicino  JWST       NIRCAM/IMAGE   F335M        copre  33%    3,0 GB  jw05145-o019_t001_nircam_clear-f335m_i2d.fits
+    ir_medio   JWST       MIRI/IMAGE     F1130W       copre   5%    141 MB  jw01701-o032_t007_miri_f1130w_i2d.fits
+    ir_medio   JWST       MIRI/IMAGE     F560W        copre   5%    141 MB  jw01701-o032_t007_miri_f560w_i2d.fits
+    ir_medio   JWST       MIRI/IMAGE     F770W        copre   5%    141 MB  jw01701-o032_t007_miri_f770w_i2d.fits
+    x          Chandra    ACIS-S         0,5–7 keV    copre  30%      4 MB  chandra_10545_cntr_img2.fits
+    x          Chandra    ACIS-I         0,5–7 keV    copre  27%      4 MB  chandra_18073_cntr_img2.fits
+    visibile   Hubble     ACS/WFC        F814W        copre  21%    2,5 GB  hst_skycell-p2552x16y10_acs_wfc_f814w_all_drc.fits
+    visibile   Hubble     ACS/WFC        F658N        copre  18%    2,5 GB  hst_skycell-p2552x16y10_acs_wfc_f658n_all_drc.fits
+    visibile   Hubble     ACS/WFC        F555W        copre  18%    2,5 GB  hst_skycell-p2552x16y10_acs_wfc_f555w_all_drc.fits
+    uv         Hubble     WFC3/UVIS      F280N        copre   2%    2,5 GB  hst_skycell-p2552x16y10_wfc3_uvis_f280n_all_drc.fi
+    uv         Hubble     WFC3/UVIS      F336W        copre   5%    2,5 GB  hst_skycell-p2552x16y10_wfc3_uvis_f336w_all_drc.fi
+    uv         Hubble     WFC3/UVIS      F225W        copre   2%    2,5 GB  hst_skycell-p2552x16y10_wfc3_uvis_f225w_all_drc.fi
+  OK    alta risoluzione: file trovati in 5 bande (97 s)
+Raggi X: scarico Chandra 0,5–7 keV (4 MB)…
+Raggi X: riproietto Chandra 0,5–7 keV sulla griglia di SkyView…
+Raggi X: Chandra 0,5–7 keV ✓ (pixel 0.49″, copre il 31% del campo)
+Raggi X: fuori dall'alta risoluzione uso SkyView (ROSAT PSPC), raccordato nei toni
+Alta risoluzione: 1 bande migliorate: Raggi X
+  OK    alta risoluzione: Chandra scaricato, riproiettato e usato
 Salvati 10 file in /home/edo/Scrivania/Astronomia/Arcobaleno/M_82_autotest
   OK    10 file salvati in /home/edo/Scrivania/Astronomia/Arcobaleno/M_82_autotest
   OK    file scarica_fits.sh
 Video creato: /home/edo/Scrivania/Astronomia/Arcobaleno/M_82_autotest/arcobaleno_prova.mp4
-  OK    video arcobaleno_prova.mp4 (0.8 MB, 4 s)
+  OK    video arcobaleno_prova.mp4 (0.9 MB, 4 s)
   classe della finestra: Arcobaleno (StartupWMClass=Arcobaleno)
   OK    finestra: cursore, falsi colori, tre mondi, testo 200 %, sfoglia, tabella alta risoluzione
-ESITO: CI SONO ERRORI
+ESITO: TUTTO OK
