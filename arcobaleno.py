@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 1.2 – lo stesso oggetto dal radio ai raggi X.
+Arcobaleno 1.3 – lo stesso oggetto dal radio ai raggi X.
 
 Scrivi il nome di un oggetto (es. «M 82»), premi «Scarica da SkyView»: il
 programma scarica sei bande già allineate, le salva come PNG con le composizioni
@@ -298,7 +298,7 @@ class App:
         q = round(12 * s)
         for c, _, l2 in self.righe_bande:
             c.configure(width=q, height=q)
-            l2.configure(wraplength=round(220 * s))
+            l2.configure(wraplength=round(250 * s))
         self.l_cartella.configure(wraplength=round(240 * s))
         for b in self.pulsanti_vista + [self.b_grigio]:
             b.configure(font=(fam, base), padx=round(8 * s), pady=round(3 * s))
@@ -428,11 +428,12 @@ class App:
         self.comp = {}
         self.cartella_oggetto = getattr(ris, "cartella", None)
         for (q, l1, l2), b in zip(self.righe_bande, ris.bande):
+            l1.configure(text=f"{b.nome} – {b.lunghezza}")
             if b.presente:
                 l2.configure(text=f"{b.etichetta} – copertura {b.info.get('copertura', 0) * 100:.0f}%")
                 q.configure(bg="#%02x%02x%02x" % b.colore)
             else:
-                l2.configure(text=f"non disponibile: {b.messaggio}")
+                l2.configure(text="non disponibile" + (": nessuna survey la copre" if "nessuna" in b.messaggio else f": {b.messaggio}"))
                 q.configure(bg="#444444")
         n = len(ris.presenti)
         if n:
@@ -647,8 +648,10 @@ def autotest(con_rete=False):
                                       50 * np.exp(-((np.mgrid[0:300, 0:300] - 150) ** 2).sum(0) / 200))
                 if "PSPC%200.6" in url:
                     raise TimeoutError("simulato: SkyView non risponde")
-                if "PSPC%201.0" in url:
+                if "PSPC%201.0" in url or "SwiftXRT" in url:
                     return b"<html><body>No data found for this position</body></html>"
+                if "Near%20UV" in url or "Far%20UV" in url:
+                    return fits_finto(np.zeros((300, 300)))
                 for s, b in immagini.items():
                     if urllib_quote(s) in url and b.img is not None:
                         return fits_finto(b.img * 100)
@@ -685,7 +688,9 @@ def autotest(con_rete=False):
                 M._ned = ned_orig
             r = {b.chiave: b for b in ris.bande}
             verifica(r["radio"].survey == "NVSS", "radio: FIRST vuoto → ripiego su NVSS")
-            verifica(r["x"].survey == "RASS-Cnt Broad", "raggi X: PSPC non risponde / risponde HTML → RASS")
+            verifica(r["x"].survey == "RASS-Cnt Broad", "raggi X: PSPC non risponde, PSPC e Swift rispondono HTML → RASS")
+            verifica(r["uv"].survey == "UVOT UVW1 Intensity" and r["uv"].lunghezza == "0,26 µm",
+                     "ultravioletto: GALEX vuoto → Swift UVOT, lunghezza d'onda aggiornata")
             verifica(len(ris.presenti) == 6, f"bande presenti: {len(ris.presenti)} su 6")
             verifica(abs(ris.dec - 69.67938) < 1e-4, "centro letto dall'intestazione")
             # 3) salvataggi con dati di prova (una banda mancante, una zona non coperta)

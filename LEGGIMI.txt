@@ -1,4 +1,4 @@
-ARCOBALENO 1.2 – lo stesso oggetto dal radio ai raggi X
+ARCOBALENO 1.3 – lo stesso oggetto dal radio ai raggi X
 © 2026 Edoardo Battistel
 
 COSA FA
@@ -10,12 +10,14 @@ Orione, Pleiadi…). Se il nome non si trova, il programma lo dice subito.
 Il programma chiede a SkyView (NASA/GSFC) sei immagini già allineate (stesso
 centro, stesso campo, stessi pixel):
 
-  1. Radio, 21 cm ........... VLA FIRST, se non copre l'oggetto VLA NVSS
+  1. Radio .................. VLA FIRST (21 cm); se non copre l'oggetto VLA NVSS,
+                               poi Green Bank GB6 (6 cm), WENSS (92 cm), TGSS (2 m)
   2. Infrarosso medio, 22 µm  WISE
   3. Infrarosso vicino, 2,2 µm 2MASS K
   4. Visibile (rosso) ....... DSS2 rosso
-  5. Ultravioletto .......... GALEX NUV (o FUV)
-  6. Raggi X ................ ROSAT PSPC puntato, se manca ROSAT All-Sky Survey
+  5. Ultravioletto .......... GALEX NUV, GALEX FUV, poi Swift UVOT (UVW1, UVM2)
+  6. Raggi X ................ ROSAT PSPC puntato, Swift XRT, poi ROSAT All-Sky Survey
+La lunghezza d'onda scritta nell'immagine è quella della survey usata davvero.
 
 Ogni richiesta ha un tempo massimo (2 minuti; 8 minuti in tutto): una survey che
 non risponde non blocca le altre. Le zone senza dati sono tratteggiate in grigio.

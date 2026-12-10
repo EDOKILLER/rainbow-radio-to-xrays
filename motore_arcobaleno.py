@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 1.2 – motore (senza Tk e senza astropy).
+Arcobaleno 1.3 – motore (senza Tk e senza astropy).
 
 Scarica da SkyView (NASA/GSFC) lo stesso campo di cielo in sei bande, dal radio
 ai raggi X, già allineate sulla stessa griglia; le prepara per la visione
@@ -32,7 +32,7 @@ try:
 except Exception:  # pragma: no cover - scipy c'è sia sul PC sia qui
     ndimage = None
 
-VERSIONE = "1.2"
+VERSIONE = "1.3"
 FIRMA = "© 2026 Edoardo Battistel"
 AGENTE = f"Arcobaleno/{VERSIONE} (programma didattico Astropy)"
 SKYVIEW = "https://skyview.gsfc.nasa.gov/cgi-bin/images"
@@ -48,27 +48,34 @@ TEMPO_MAX_TOTALE = 8 * 60      # secondi per tutto lo scaricamento
 BANDE = [
     dict(chiave="radio", nome="Radio", breve="Radio", lunghezza="21 cm (1,4 GHz)",
          colore=(255, 70, 50),
-         survey=[("VLA FIRST (1.4 GHz)", "VLA FIRST", 0.0),
-                 ("NVSS", "VLA NVSS", 0.0)]),
+         survey=[("VLA FIRST (1.4 GHz)", "VLA FIRST", 0.0, "21 cm (1,4 GHz)"),
+                 ("NVSS", "VLA NVSS", 0.0, "21 cm (1,4 GHz)"),
+                 ("GB6 (4850MHz)", "Green Bank GB6", 0.0, "6 cm (4,85 GHz)"),
+                 ("WENSS", "Westerbork WENSS", 0.0, "92 cm (325 MHz)"),
+                 ("TGSS ADR1", "GMRT TGSS", 0.0, "2 m (150 MHz)")]),
     dict(chiave="ir_medio", nome="Infrarosso medio", breve="IR medio", lunghezza="22 µm",
          colore=(255, 150, 40),
-         survey=[("WISE 22", "WISE", 0.0)]),
+         survey=[("WISE 22", "WISE", 0.0, "22 µm")]),
     dict(chiave="ir_vicino", nome="Infrarosso vicino", breve="IR vicino", lunghezza="2,2 µm",
          colore=(245, 225, 50),
-         survey=[("2MASS-K", "2MASS K", 0.0)]),
+         survey=[("2MASS-K", "2MASS K", 0.0, "2,2 µm")]),
     dict(chiave="visibile", nome="Visibile", breve="Visibile", lunghezza="0,65 µm (rosso)",
          colore=(80, 225, 90),
-         survey=[("DSS2 Red", "DSS2 rosso", 0.0)]),
+         survey=[("DSS2 Red", "DSS2 rosso", 0.0, "0,65 µm (rosso)")]),
     dict(chiave="uv", nome="Ultravioletto", breve="UV", lunghezza="0,23 µm",
          colore=(60, 150, 255),
-         survey=[("GALEX Near UV", "GALEX NUV", 3.0),
-                 ("GALEX Far UV", "GALEX FUV", 4.0)]),
+         survey=[("GALEX Near UV", "GALEX NUV", 3.0, "0,23 µm"),
+                 ("GALEX Far UV", "GALEX FUV", 4.0, "0,15 µm"),
+                 ("UVOT UVW1 Intensity", "Swift UVOT UVW1", 2.0, "0,26 µm"),
+                 ("UVOT UVM2 Intensity", "Swift UVOT UVM2", 2.0, "0,22 µm")]),
     dict(chiave="x", nome="Raggi X", breve="Raggi X", lunghezza="0,1–2,4 keV",
          colore=(185, 90, 255),
-         survey=[("PSPC 0.6 Deg-Int", "ROSAT PSPC", 12.0),
-                 ("PSPC 1.0 Deg-Int", "ROSAT PSPC", 12.0),
-                 ("RASS-Cnt Broad", "ROSAT All-Sky Survey", 40.0)]),
+         survey=[("PSPC 0.6 Deg-Int", "ROSAT PSPC", 12.0, "0,1–2,4 keV"),
+                 ("PSPC 1.0 Deg-Int", "ROSAT PSPC", 12.0, "0,1–2,4 keV"),
+                 ("SwiftXRTInt", "Swift XRT", 8.0, "0,2–10 keV"),
+                 ("RASS-Cnt Broad", "ROSAT All-Sky Survey", 40.0, "0,1–2,4 keV")]),
 ]
+
 
 
 class Annullato(Exception):
@@ -301,7 +308,7 @@ class Risultato:
 
 def _prova_banda(banda, oggetto, campo_gradi, pixel, pixel_arcsec, avviso, annulla, scadenza):
     migliore = None
-    for survey, etichetta, liscia in banda.d["survey"]:
+    for survey, etichetta, liscia, lunghezza in banda.d["survey"]:
         if annulla is not None and annulla.is_set():
             raise Annullato()
         url = url_skyview(survey, oggetto, campo_gradi, pixel)
@@ -332,7 +339,8 @@ def _prova_banda(banda, oggetto, campo_gradi, pixel, pixel_arcsec, avviso, annul
             avviso(f"{banda.nome}: {etichetta} non ha restituito un FITS ({e}; «{testo}»)")
             continue
         img, scoperto, info = prepara_banda(a, liscia, pixel_arcsec)
-        candidato = (info.get("copertura_centro", 0), info.get("copertura", 0), survey, etichetta, url, img, scoperto, info, h)
+        candidato = (info.get("copertura_centro", 0), info.get("copertura", 0), survey, etichetta, url, img,
+                     scoperto, info, h, lunghezza)
         if img is not None and info["copertura_centro"] >= 0.5:
             migliore = candidato
             break
@@ -344,8 +352,9 @@ def _prova_banda(banda, oggetto, campo_gradi, pixel, pixel_arcsec, avviso, annul
             banda.messaggio = "nessuna survey copre questo oggetto"
         avviso(f"{banda.nome}: {banda.messaggio}")
         return None
-    _, _, survey, etichetta, url, img, scoperto, info, h = migliore
+    _, _, survey, etichetta, url, img, scoperto, info, h, lunghezza = migliore
     banda.survey, banda.etichetta, banda.url = survey, etichetta, url
+    banda.lunghezza = lunghezza
     banda.img, banda.scoperto, banda.info = img, scoperto, info
     banda.messaggio = f"ok, copertura {info['copertura'] * 100:.0f}%"
     avviso(f"{banda.nome}: {etichetta} ✓ (copertura {info['copertura'] * 100:.0f}%)")
@@ -849,10 +858,10 @@ def scrivi_sh(ris, cartella):
     campo_gradi = ris.campo_arcmin / 60.0
     for i, b in enumerate(ris.bande, 1):
         if b.presente:
-            sv = [(b.survey, b.etichetta)] + [(s, e) for s, e, _ in b.d["survey"] if s != b.survey]
+            sv = [(b.survey, b.etichetta)] + [(x[0], x[1]) for x in b.d["survey"] if x[0] != b.survey]
             attiva = True
         else:
-            sv = [(s, e) for s, e, _ in b.d["survey"]]
+            sv = [(x[0], x[1]) for x in b.d["survey"]]
             attiva = False
         righe.append(f"# {i}. {b.nome}, {b.lunghezza}" + ("" if attiva else " – non disponibile al momento della ricerca"))
         for j, (s, e) in enumerate(sv):
