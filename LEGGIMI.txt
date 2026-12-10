@@ -1,0 +1,51 @@
+ARCOBALENO 1.0 – lo stesso oggetto dal radio ai raggi X
+© 2026 Edoardo Battistel
+
+COSA FA
+Scrivi il nome di un oggetto (es. M 82, Cygnus A, M 1) oppure le coordinate
+«AR, Dec» in gradi, scegli il campo in primi e premi «Scarica da SkyView».
+Il programma chiede a SkyView (NASA/GSFC) sei immagini già allineate (stesso
+centro, stesso campo, stessi pixel):
+
+  1. Radio, 21 cm ........... VLA FIRST, se non copre l'oggetto VLA NVSS
+  2. Infrarosso medio, 22 µm  WISE
+  3. Infrarosso vicino, 2,2 µm 2MASS K
+  4. Visibile (rosso) ....... DSS2 rosso
+  5. Ultravioletto .......... GALEX NUV (o FUV)
+  6. Raggi X ................ ROSAT PSPC puntato, se manca ROSAT All-Sky Survey
+
+Ogni richiesta ha un tempo massimo (2 minuti; 8 minuti in tutto): una survey che
+non risponde non blocca le altre. Le zone senza dati sono tratteggiate in grigio.
+
+DOVE SALVA
+~/Scrivania/Astronomia/Arcobaleno/<oggetto>/  (si cambia con «Cambia cartella…»)
+  1_radio_….png … 6_x_….png    una immagine per banda
+  arcobaleno_falsi_colori.png  tutte le bande insieme, ognuna col suo colore
+  tre_mondi.png                infrarosso in rosso, visibile in verde, raggi X in blu
+  arcobaleno_<oggetto>.mp4     il video (pulsante «Crea video»)
+  scarica_fits.sh              scarica i FITS quando servono (per AutoAstroPipe):
+                                 bash scarica_fits.sh          (stessi pixel)
+                                 bash scarica_fits.sh 1500     (più pixel)
+                               i FITS finiscono nella sottocartella fits/
+  info.txt                     survey usate, copertura, centro
+
+LA FINESTRA
+- Cursore in basso: sfoglia lo spettro, sfumando da una banda all'altra.
+  «▶ Sfoglia» lo fa scorrere da solo.
+- «Vista»: bande, Arcobaleno (falsi colori), Tre mondi.
+- «Bande in bianco e nero»: toglie la tinta di ogni banda.
+- «Dimensione testo»: da 100 a 200 % (predefinita 150 %).
+
+COMPILARE E INSTALLARE (Ubuntu)
+  bash crea_eseguibile.sh
+fa l'autotest, compila con ~/Claude/Astropy/venv_compila, riprova l'eseguibile
+e mette l'icona nel menu e sul desktop (StartupWMClass=Arcobaleno).
+
+PROVE
+  Arcobaleno --autotest        senza rete: lettura FITS, ripieghi tra survey,
+                               immagini, .sh, video, finestra (5 secondi)
+  Arcobaleno --autotest-rete   scarica davvero M 82 da SkyView
+Il rapporto è in autotest_arcobaleno.txt nella cartella da cui si lancia.
+
+Se non parte dall'icona: ~/.local/bin/Arcobaleno 2>&1 | tee avvio.txt
+Il video usa ffmpeg (sudo apt install ffmpeg); senza ffmpeg crea una GIF.
