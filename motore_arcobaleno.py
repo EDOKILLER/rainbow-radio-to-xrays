@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 1.3 – motore (senza Tk e senza astropy).
+Arcobaleno 1.4 – motore (senza Tk e senza astropy).
 
 Scarica da SkyView (NASA/GSFC) lo stesso campo di cielo in sei bande, dal radio
 ai raggi X, già allineate sulla stessa griglia; le prepara per la visione
@@ -21,6 +21,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -32,12 +33,14 @@ try:
 except Exception:  # pragma: no cover - scipy c'è sia sul PC sia qui
     ndimage = None
 
-VERSIONE = "1.3"
+VERSIONE = "1.4"
 FIRMA = "© 2026 Edoardo Battistel"
 AGENTE = f"Arcobaleno/{VERSIONE} (programma didattico Astropy)"
 SKYVIEW = "https://skyview.gsfc.nasa.gov/cgi-bin/images"
 TEMPO_MAX_RICHIESTA = 120      # secondi per ogni singola richiesta a SkyView
-TEMPO_MAX_TOTALE = 8 * 60      # secondi per tutto lo scaricamento
+TEMPO_MAX_TOTALE = 10 * 60     # secondi per tutto lo scaricamento
+RICHIESTE_INSIEME = 2          # richieste contemporanee a SkyView (con 3 rispondeva «Too Many Processes»)
+ATTESA_OCCUPATO = 8.0          # prima attesa quando SkyView è sovraccarico (poi raddoppia fino a 60 s)
 
 # ---------------------------------------------------------------------------
 # Le sei bande (selezione fissa, dal radio ai raggi X).
@@ -275,6 +278,7 @@ class Banda:
         self.scoperto = None        # bool, True = nessun dato
         self.info = {}
         self.messaggio = ""
+        self.occupato = False
 
     @property
     def presente(self):
@@ -306,7 +310,98 @@ class Risultato:
         return self.campo_arcmin * 60.0 / self.pixel
 
 
-def _prova_banda(banda, oggetto, campo_gradi, pixel, pixel_arcsec, avviso, annulla, scadenza):
+def _dormi(secondi, annulla):
+    fine = time.time() + secondi
+    while time.time() < fine:
+        if annulla is not None and annulla.is_set():
+            raise Annullato()
+        time.sleep(min(0.25, max(fine - time.time(), 0)))
+
+
+def _occupato(dati):
+    """SkyView sovraccarico: «Too Many Processes … our system is overloaded …»."""
+    if dati is None or dati.startswith(b"SIMPLE"):
+        return False
+    t = dati[:2000].lower()
+    return b"too many processes" in t or b"overloaded" in t or b"too many simultaneous" in t
+
+
+class Sportello:
+    """
+    Regola le richieste a SkyView: al massimo RICHIESTE_INSIEME alla volta e, quando
+    SkyView dice di essere sovraccarico, tutte le bande aspettano insieme (8, 16, 32,
+    60 s…) prima di riprovare LA STESSA survey.
+    """
+
+    def __init__(self, insieme=RICHIESTE_INSIEME):
+        self.sem = threading.Semaphore(insieme)
+        self.lock = threading.Lock()
+        self.pausa_fino = 0.0
+        self.attesa = 0.0
+
+    def aspetta(self, annulla, scadenza):
+        while True:
+            with self.lock:
+                t = self.pausa_fino - time.time()
+            if t <= 0:
+                return True
+            if time.time() + t > scadenza:
+                return False
+            _dormi(min(t, 1.0), annulla)
+
+    def occupato(self):
+        with self.lock:
+            self.attesa = min(max(self.attesa * 2, ATTESA_OCCUPATO), 60.0)
+            self.pausa_fino = max(self.pausa_fino, time.time() + self.attesa)
+            return self.attesa
+
+    def libero(self):
+        with self.lock:
+            self.attesa = self.attesa / 2 if self.attesa > ATTESA_OCCUPATO else 0.0
+
+
+def _chiedi(url, banda, sportello, avviso, annulla, scadenza):
+    """Scarica un URL di SkyView rispettando lo sportello. Restituisce (dati, errore)."""
+    errore = None
+    tentativi_rete = 0
+    while True:
+        if annulla is not None and annulla.is_set():
+            raise Annullato()
+        if not sportello.aspetta(annulla, scadenza):
+            banda.occupato = True
+            return None, "tempo massimo raggiunto aspettando SkyView"
+        resto = scadenza - time.time()
+        if resto < 5:
+            return None, "tempo massimo raggiunto"
+        try:
+            with sportello.sem:
+                dati = _scarica(url, min(TEMPO_MAX_RICHIESTA, resto))
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 502, 503, 504):
+                dati = b"too many processes"
+            else:
+                return None, e
+        except Annullato:
+            raise
+        except Exception as e:  # rete, tempo scaduto
+            errore = e
+            tentativi_rete += 1
+            if tentativi_rete < 2 and time.time() + 10 < scadenza:
+                _dormi(3, annulla)
+                continue
+            return None, errore
+        if _occupato(dati):
+            banda.occupato = True
+            w = sportello.occupato()
+            avviso(f"{banda.nome}: SkyView è sovraccarico, aspetto {w:.0f} s e riprovo la stessa survey")
+            continue
+        sportello.libero()
+        banda.occupato = False
+        return dati, None
+
+
+def _prova_banda(banda, oggetto, campo_gradi, pixel, pixel_arcsec, avviso, annulla, scadenza, sportello=None):
+    sportello = sportello or Sportello()
     migliore = None
     for survey, etichetta, liscia, lunghezza in banda.d["survey"]:
         if annulla is not None and annulla.is_set():
@@ -318,16 +413,12 @@ def _prova_banda(banda, oggetto, campo_gradi, pixel, pixel_arcsec, avviso, annul
             banda.messaggio = "tempo massimo raggiunto"
             break
         avviso(f"{banda.nome}: chiedo {etichetta} a SkyView («{survey}»)…")
-        dati = None
-        for tentativo in range(2):
-            try:
-                dati = _scarica(url, min(TEMPO_MAX_RICHIESTA, resto))
-                break
-            except Exception as e:  # rete, tempo scaduto, HTTP
-                errore = e
-                if tentativo == 0 and time.time() + 10 < scadenza:
-                    time.sleep(3)
+        dati, errore = _chiedi(url, banda, sportello, avviso, annulla, scadenza)
         if dati is None:
+            if isinstance(errore, str):
+                banda.messaggio = errore
+                avviso(f"{banda.nome}: {errore}")
+                break
             avviso(f"{banda.nome}: {etichetta} non risponde ({type(errore).__name__}: {errore})")
             continue
         try:
@@ -348,7 +439,9 @@ def _prova_banda(banda, oggetto, campo_gradi, pixel, pixel_arcsec, avviso, annul
         if img is not None and (migliore is None or candidato[:2] > migliore[:2]):
             migliore = candidato
     if migliore is None:
-        if not banda.messaggio:
+        if getattr(banda, "occupato", False):
+            banda.messaggio = "SkyView sovraccarico: riprova più tardi («Riprova le mancanti»)"
+        elif not banda.messaggio:
             banda.messaggio = "nessuna survey copre questo oggetto"
         avviso(f"{banda.nome}: {banda.messaggio}")
         return None
@@ -474,11 +567,32 @@ def scarica_tutto(oggetto, campo_arcmin=15.0, pixel=800, avviso=print, annulla=N
     ris = Risultato(oggetto, campo_arcmin, pixel)
     campo_gradi = campo_arcmin / 60.0
     posizione, ris.ra, ris.dec, ris.risolto = risolvi_nome(oggetto, avviso)
-    scadenza = time.time() + TEMPO_MAX_TOTALE
+    ris.posizione = posizione
     avviso(f"Scarico «{oggetto}» da SkyView: campo {campo_arcmin:g}′, {pixel} × {pixel} pixel")
-    with cf.ThreadPoolExecutor(max_workers=3) as ex:
+    return _scarica_bande(ris, ris.bande, avviso, annulla)
+
+
+def scarica_mancanti(ris, avviso=print, annulla=None):
+    """Riprova solo le bande che mancano (es. dopo «SkyView sovraccarico»)."""
+    mancanti = [b for b in ris.bande if not b.presente]
+    if not mancanti:
+        avviso("Nessuna banda da riprovare.")
+        return ris
+    for b in mancanti:
+        b.alternative, b.messaggio, b.occupato = [], "", False
+    avviso("Riprovo: " + ", ".join(b.nome for b in mancanti))
+    return _scarica_bande(ris, mancanti, avviso, annulla)
+
+
+def _scarica_bande(ris, bande, avviso, annulla):
+    posizione = getattr(ris, "posizione", None) or ris.oggetto
+    campo_gradi = ris.campo_arcmin / 60.0
+    pixel = ris.pixel
+    scadenza = time.time() + TEMPO_MAX_TOTALE
+    sportello = Sportello()
+    with cf.ThreadPoolExecutor(max_workers=RICHIESTE_INSIEME) as ex:
         futuri = {ex.submit(_prova_banda, b, posizione, campo_gradi, pixel, ris.pixel_arcsec,
-                            avviso, annulla, scadenza): b for b in ris.bande}
+                            avviso, annulla, scadenza, sportello): b for b in bande}
         for f in cf.as_completed(futuri):
             try:
                 h = f.result()
@@ -499,6 +613,8 @@ def scarica_tutto(oggetto, campo_arcmin=15.0, pixel=800, avviso=print, annulla=N
     if ris.ra is not None:
         avviso(f"Centro: AR {ris.ra:.5f}°, Dec {ris.dec:+.5f}°")
     avviso(f"Bande disponibili: {len(ris.presenti)} su {len(ris.bande)}")
+    if any(b.occupato and not b.presente for b in ris.bande):
+        avviso("SkyView era sovraccarico: premi «Riprova le mancanti» fra qualche minuto.")
     return ris
 
 

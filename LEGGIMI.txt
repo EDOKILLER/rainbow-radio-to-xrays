@@ -1,4 +1,4 @@
-ARCOBALENO 1.3 – lo stesso oggetto dal radio ai raggi X
+ARCOBALENO 1.4 – lo stesso oggetto dal radio ai raggi X
 © 2026 Edoardo Battistel
 
 COSA FA
@@ -19,8 +19,12 @@ centro, stesso campo, stessi pixel):
   6. Raggi X ................ ROSAT PSPC puntato, Swift XRT, poi ROSAT All-Sky Survey
 La lunghezza d'onda scritta nell'immagine è quella della survey usata davvero.
 
-Ogni richiesta ha un tempo massimo (2 minuti; 8 minuti in tutto): una survey che
-non risponde non blocca le altre. Le zone senza dati sono tratteggiate in grigio.
+Ogni richiesta ha un tempo massimo (2 minuti; 10 minuti in tutto): una survey che
+non risponde non blocca le altre. Al massimo 2 richieste alla volta. Se SkyView
+risponde «Too Many Processes» (sovraccarico) il programma aspetta (8, 16, 32,
+60 secondi) e riprova la stessa survey; se resta sovraccarico, le bande mancanti
+dicono «SkyView sovraccarico» e il pulsante «Riprova le mancanti» le richiede
+più tardi senza riscaricare le altre. Le zone senza dati sono tratteggiate in grigio.
 
 DOVE SALVA
 ~/Scrivania/Astronomia/Arcobaleno/<oggetto>/  (si cambia con «Cambia cartella…»)

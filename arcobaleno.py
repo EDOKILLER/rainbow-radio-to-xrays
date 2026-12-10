@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 1.3 – lo stesso oggetto dal radio ai raggi X.
+Arcobaleno 1.4 – lo stesso oggetto dal radio ai raggi X.
 
 Scrivi il nome di un oggetto (es. «M 82»), premi «Scarica da SkyView»: il
 programma scarica sei bande già allineate, le salva come PNG con le composizioni
@@ -160,6 +160,8 @@ class App:
         self.b_scarica.pack(side="left", padx=4)
         self.b_annulla = ttk.Button(alto, text="Annulla", command=self.annulla_lavoro, state="disabled")
         self.b_annulla.pack(side="left", padx=4)
+        self.b_riprova = ttk.Button(alto, text="Riprova le mancanti", command=self.riprova, state="disabled")
+        self.b_riprova.pack(side="left", padx=4)
         cb = ttk.Combobox(alto, values=DIMENSIONI_TESTO, textvariable=self.v_testo, width=7, state="readonly")
         cb.pack(side="right")
         cb.bind("<<ComboboxSelected>>", lambda _e: self.imposta_testo())
@@ -348,6 +350,7 @@ class App:
     def _inizio_lavoro(self, testo):
         self.annulla.clear()
         self.b_scarica.configure(state="disabled")
+        self.b_riprova.configure(state="disabled")
         self.b_video.configure(state="disabled")
         self.b_annulla.configure(state="normal")
         self.barra["value"] = 0
@@ -364,6 +367,33 @@ class App:
         self.b_annulla.configure(state="disabled")
         if self.ris is not None and self.ris.presenti:
             self.b_video.configure(state="normal")
+        mancano = self.ris is not None and len(self.ris.presenti) < len(self.ris.bande)
+        self.b_riprova.configure(state="normal" if mancano else "disabled")
+
+    def riprova(self):
+        """Riprova solo le bande mancanti dello stesso oggetto (stesso campo e pixel)."""
+        if self.lavoro is not None or self.ris is None:
+            return
+        ris = self.ris
+        self._inizio_lavoro(f"Riprovo le bande mancanti di {ris.oggetto}…")
+        self.barra.configure(mode="indeterminate")
+        self.barra.start(30)
+
+        def lavoro():
+            try:
+                M.scarica_mancanti(ris, avviso=lambda s: self.coda.put(("log", s)), annulla=self.annulla)
+                if ris.presenti:
+                    cart = getattr(ris, "cartella", None) or os.path.join(self.cartella, M.nome_cartella(ris.oggetto))
+                    M.salva_immagini(ris, cart, avviso=lambda s: self.coda.put(("log", s)))
+                    ris.cartella = cart
+                self.coda.put(("scaricato", ris))
+            except M.Annullato:
+                self.coda.put(("annullato", None))
+            except Exception as e:
+                self.coda.put(("errore", f"{e}\n{traceback.format_exc()}"))
+
+        self.lavoro = threading.Thread(target=lavoro, daemon=True)
+        self.lavoro.start()
 
     def annulla_lavoro(self):
         self.annulla.set()
@@ -416,7 +446,9 @@ class App:
         self.barra["value"] = 1.0
         self.mostra(ris)
         self._fine_lavoro()
-        if ris.presenti:
+        if any(b.occupato and not b.presente for b in ris.bande):
+            self.v_stato.set(f"{ris.oggetto}: {len(ris.presenti)} bande su 6 – SkyView sovraccarico: «Riprova le mancanti» fra qualche minuto.")
+        elif ris.presenti:
             self.v_stato.set(f"{ris.oggetto}: {len(ris.presenti)} bande su 6. Muovi il cursore per sfogliare lo spettro.")
         else:
             self.v_stato.set(f"{ris.oggetto}: nessuna banda disponibile (nome non riconosciuto o SkyView non risponde?).")
@@ -681,8 +713,39 @@ def autotest(con_rete=False):
                     verifica(False, "nome sconosciuto: doveva dare un errore chiaro")
                 except M.NomeNonTrovato as e:
                     verifica("Prova il nome inglese" in str(e), "nome sconosciuto: messaggio chiaro, nessuna banda chiesta")
-                M._scarica = finto
+                # sovraccarico: DSS2 risponde «Too Many Processes» due volte, poi dà il FITS
+                conta = {"dss": 0}
+
+                def finto_occupato(url, tempo_max=0):
+                    if "DSS2%20Red" in url and "Pixels=300" in url and conta["dss"] < 2:
+                        conta["dss"] += 1
+                        return b"Too Many Processes Too Many Processes: Sorry, our system is overloaded"
+                    return finto(url, tempo_max)
+
+                att = M.ATTESA_OCCUPATO
+                M.ATTESA_OCCUPATO = 0.3
+                M._scarica = finto_occupato
                 ris = M.scarica_tutto("M 82", 15, 300, avviso=msg.append)
+                M.ATTESA_OCCUPATO = att
+                vis = [b for b in ris.bande if b.chiave == "visibile"][0]
+                verifica(conta["dss"] == 2 and vis.survey == "DSS2 Red" and vis.presente,
+                         "SkyView sovraccarico: aspetta e riprova la stessa survey (non passa alle altre)")
+                # tutto sovraccarico per sempre → messaggio «riprova», poi «Riprova le mancanti»
+                M._scarica = lambda url, tempo_max=0: b"Too Many Processes"
+                M.ATTESA_OCCUPATO = 0.2
+                tmax = M.TEMPO_MAX_TOTALE
+                M.TEMPO_MAX_TOTALE = 8
+                prova2 = M.Risultato("M 82", 15, 300)
+                prova2.posizione = "148.97,69.68"
+                M._scarica_bande(prova2, prova2.bande[:2], msg.append, None)
+                M.TEMPO_MAX_TOTALE = tmax
+                verifica(all(b.occupato and "sovraccarico" in b.messaggio for b in prova2.bande[:2]),
+                         "SkyView sempre sovraccarico: le bande dicono «riprova più tardi», non «nessuna survey»")
+                M._scarica = finto
+                M.ATTESA_OCCUPATO = att
+                M.scarica_mancanti(prova2, avviso=msg.append)
+                verifica(prova2.bande[0].presente or prova2.bande[1].presente,
+                         "«Riprova le mancanti» recupera le bande quando SkyView torna libero")
             finally:
                 M._scarica = originale
                 M._ned = ned_orig

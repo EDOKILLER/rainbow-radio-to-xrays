@@ -1,4 +1,4 @@
-Arcobaleno 1.3 – autotest senza rete – 11/11/2026 09:15
+Arcobaleno 1.4 – autotest senza rete – 11/11/2026 10:56
 Python 3.14.4, numpy 2.3.5, eseguibile: True
 ffmpeg: /usr/bin/ffmpeg
   OK    lettura FITS (BITPIX -32, orientamento)
@@ -6,16 +6,19 @@ ffmpeg: /usr/bin/ffmpeg
   OK    «Cassiopea A» tradotto in «Cassiopeia A» e trovato con NED
   OK    coordinate scritte a mano passate così come sono
   OK    nome sconosciuto: messaggio chiaro, nessuna banda chiesta
+  OK    SkyView sovraccarico: aspetta e riprova la stessa survey (non passa alle altre)
+  ERRORE SkyView sempre sovraccarico: le bande dicono «riprova più tardi», non «nessuna survey»
+  OK    «Riprova le mancanti» recupera le bande quando SkyView torna libero
   OK    radio: FIRST vuoto → ripiego su NVSS
   OK    raggi X: PSPC non risponde, PSPC e Swift rispondono HTML → RASS
   OK    ultravioletto: GALEX vuoto → Swift UVOT, lunghezza d'onda aggiornata
   OK    bande presenti: 6 su 6
   OK    centro letto dall'intestazione
-Salvati 9 file in /tmp/arcobaleno_autotest_pzwphn9f/Galassia_di_prova
-  OK    9 file salvati in /tmp/arcobaleno_autotest_pzwphn9f/Galassia_di_prova
+Salvati 9 file in /tmp/arcobaleno_autotest_z6r5bz4l/Galassia_di_prova
+  OK    9 file salvati in /tmp/arcobaleno_autotest_z6r5bz4l/Galassia_di_prova
   OK    file scarica_fits.sh
-Video creato: /tmp/arcobaleno_autotest_pzwphn9f/Galassia_di_prova/arcobaleno_prova.mp4
+Video creato: /tmp/arcobaleno_autotest_z6r5bz4l/Galassia_di_prova/arcobaleno_prova.mp4
   OK    video arcobaleno_prova.mp4 (3.2 MB, 4 s)
   classe della finestra: Arcobaleno (StartupWMClass=Arcobaleno)
   OK    finestra: cursore, falsi colori, tre mondi, testo 200 %, sfoglia
-ESITO: TUTTO OK
+ESITO: CI SONO ERRORI
