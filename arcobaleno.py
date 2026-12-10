@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 1.1 – lo stesso oggetto dal radio ai raggi X.
+Arcobaleno 1.2 – lo stesso oggetto dal radio ai raggi X.
 
 Scrivi il nome di un oggetto (es. «M 82»), premi «Scarica da SkyView»: il
 programma scarica sei bande già allineate, le salva come PNG con le composizioni
@@ -173,41 +173,43 @@ class App:
         self.tela.grid(row=0, column=0, sticky="nsew")
         self.tela.bind("<Configure>", lambda _e: self.richiedi_ridisegno(ricalcola=True))
 
-        lato = ttk.Frame(centro, padding=(12, 0, 0, 0))
-        lato.grid(row=0, column=1, sticky="ns")
-        self.f_titolo_bande = ttk.Label(lato, text="Bande", style="Titolo.TLabel")
-        self.f_titolo_bande.pack(anchor="w")
+        # pannello delle bande a destra, che scorre se non ci sta (testo grande)
+        contenitore = ttk.Frame(centro, padding=(12, 0, 0, 0))
+        contenitore.grid(row=0, column=1, sticky="ns")
+        contenitore.rowconfigure(0, weight=1)
+        self.tela_lato = tk.Canvas(contenitore, highlightthickness=0, bd=0, width=380)
+        self.tela_lato.grid(row=0, column=0, sticky="ns")
+        sb_lato = ttk.Scrollbar(contenitore, orient="vertical", command=self.tela_lato.yview)
+        sb_lato.grid(row=0, column=1, sticky="ns")
+        self.tela_lato.configure(yscrollcommand=sb_lato.set)
+        lato = ttk.Frame(self.tela_lato)
+        self.lato = lato
+        self._id_lato = self.tela_lato.create_window(0, 0, window=lato, anchor="nw")
+        lato.bind("<Configure>", lambda _e: self._adatta_lato())
+        for w in (self.tela_lato, lato):
+            w.bind("<Button-4>", lambda _e: self.tela_lato.yview_scroll(-2, "units"))
+            w.bind("<Button-5>", lambda _e: self.tela_lato.yview_scroll(2, "units"))
+            w.bind("<MouseWheel>", lambda e: self.tela_lato.yview_scroll(-1 if e.delta > 0 else 1, "units"))
+        ttk.Label(lato, text="Bande", style="Titolo.TLabel").pack(anchor="w")
         self.righe_bande = []
         for b in M.BANDE:
             fr = ttk.Frame(lato)
-            fr.pack(anchor="w", fill="x", pady=2)
+            fr.pack(anchor="w", fill="x", pady=3)
             q = tk.Canvas(fr, width=18, height=18, highlightthickness=0, bg="#%02x%02x%02x" % b["colore"])
-            q.pack(side="left", padx=(0, 6))
-            l1 = ttk.Label(fr, text=f"{b['nome']} – {b['lunghezza']}")
+            q.pack(side="left", padx=(0, 8), anchor="n", pady=4)
+            testi = ttk.Frame(fr)
+            testi.pack(side="left", fill="x")
+            l1 = ttk.Label(testi, text=f"{b['nome']} – {b['lunghezza']}")
             l1.pack(anchor="w")
-            l2 = ttk.Label(fr, text="–", style="Piccolo.TLabel")
+            l2 = ttk.Label(testi, text="–", style="Piccolo.TLabel", wraplength=330)
             l2.pack(anchor="w")
             self.righe_bande.append((q, l1, l2))
-
         ttk.Separator(lato).pack(fill="x", pady=8)
-        ttk.Label(lato, text="Vista", style="Titolo.TLabel").pack(anchor="w")
-        for k, t in self.VISTE:
-            ttk.Radiobutton(lato, text=t, value=k, variable=self.v_vista,
-                            command=lambda: self.richiedi_ridisegno()).pack(anchor="w")
-        ttk.Checkbutton(lato, text="Bande in bianco e nero", variable=self.v_grigio,
-                        command=lambda: self.richiedi_ridisegno(ricalcola=True, forza=True)).pack(anchor="w", pady=(4, 0))
-        ttk.Separator(lato).pack(fill="x", pady=8)
-        self.b_video = ttk.Button(lato, text="Crea video (MP4)", command=self.video, state="disabled")
-        self.b_video.pack(fill="x", pady=2)
-        self.b_apri = ttk.Button(lato, text="Apri la cartella", command=self.apri, state="disabled")
-        self.b_apri.pack(fill="x", pady=2)
-        ttk.Button(lato, text="Cambia cartella…", command=self.cambia_cartella).pack(fill="x", pady=2)
-        self.l_cartella = ttk.Label(lato, text="", style="Piccolo.TLabel", wraplength=300)
-        self.l_cartella.pack(anchor="w", pady=(2, 0))
-        self.barra = ttk.Progressbar(lato, mode="determinate", maximum=1.0)
-        self.barra.pack(fill="x", pady=(10, 0))
+        self.l_cartella = ttk.Label(lato, text="", style="Piccolo.TLabel", wraplength=330)
+        self.l_cartella.pack(anchor="w")
 
-        basso = ttk.Frame(r, padding=(10, 6))
+        # cursore
+        basso = ttk.Frame(r, padding=(10, 6, 10, 0))
         basso.grid(row=2, column=0, sticky="ew")
         basso.columnconfigure(1, weight=1)
         self.b_play = ttk.Button(basso, text="▶ Sfoglia", command=self.riproduci, state="disabled")
@@ -219,10 +221,34 @@ class App:
         self.l_scala = ttk.Label(basso, text="radio  ←  →  raggi X", style="Piccolo.TLabel")
         self.l_scala.grid(row=1, column=1, sticky="ew")
 
+        # vista e azioni: pulsanti grandi che crescono col testo
+        riga = ttk.Frame(r, padding=(10, 6))
+        riga.grid(row=3, column=0, sticky="ew")
+        ttk.Label(riga, text="Vista:", style="Titolo.TLabel").pack(side="left", padx=(0, 8))
+        self.pulsanti_vista = []
+        for k, t in self.VISTE:
+            b = tk.Radiobutton(riga, text=t, value=k, variable=self.v_vista, indicatoron=False,
+                               command=lambda: self.richiedi_ridisegno(), padx=12, pady=4,
+                               selectcolor="#f2d27a", relief="raised", bd=2, cursor="hand2")
+            b.pack(side="left", padx=2)
+            self.pulsanti_vista.append(b)
+        self.b_grigio = tk.Checkbutton(riga, text="Bianco e nero", variable=self.v_grigio, indicatoron=False,
+                                       command=lambda: self.richiedi_ridisegno(ricalcola=True, forza=True),
+                                       padx=12, pady=4, selectcolor="#c8c8c8", relief="raised", bd=2,
+                                       cursor="hand2")
+        self.b_grigio.pack(side="left", padx=(12, 2))
+        self.barra = ttk.Progressbar(riga, mode="determinate", maximum=1.0, length=160)
+        self.barra.pack(side="right", padx=(8, 0))
+        ttk.Button(riga, text="Cambia cartella…", command=self.cambia_cartella).pack(side="right", padx=2)
+        self.b_apri = ttk.Button(riga, text="Apri la cartella", command=self.apri, state="disabled")
+        self.b_apri.pack(side="right", padx=2)
+        self.b_video = ttk.Button(riga, text="Crea video (MP4)", command=self.video, state="disabled")
+        self.b_video.pack(side="right", padx=2)
+
         fl = ttk.Frame(r, padding=(10, 0, 10, 4))
-        fl.grid(row=3, column=0, sticky="ew")
+        fl.grid(row=4, column=0, sticky="ew")
         fl.columnconfigure(0, weight=1)
-        self.registro = tk.Text(fl, height=5, wrap="word", bg="#15151c", fg="#d8d8e0",
+        self.registro = tk.Text(fl, height=4, wrap="word", bg="#15151c", fg="#d8d8e0",
                                 insertbackground="#ffffff", relief="flat")
         self.registro.grid(row=0, column=0, sticky="ew")
         sb = ttk.Scrollbar(fl, command=self.registro.yview)
@@ -230,10 +256,18 @@ class App:
         self.registro.configure(yscrollcommand=sb.set, state="disabled")
 
         st = ttk.Frame(r, padding=(10, 2, 10, 6))
-        st.grid(row=4, column=0, sticky="ew")
+        st.grid(row=5, column=0, sticky="ew")
         ttk.Label(st, textvariable=self.v_stato).pack(side="left")
         ttk.Label(st, text=FIRMA, style="Firma.TLabel").pack(side="right")
         self._aggiorna_cartella()
+
+    def _adatta_lato(self):
+        """Larghezza del pannello delle bande = quella del contenuto; area di scorrimento aggiornata."""
+        try:
+            self.tela_lato.configure(scrollregion=self.tela_lato.bbox("all"),
+                                     width=self.lato.winfo_reqwidth())
+        except Exception:
+            pass
 
     def imposta_testo(self):
         from tkinter import font as tkfont
@@ -262,9 +296,13 @@ class App:
         self.registro.configure(font=(fisso, round(8.5 * s)))
         self.cursore.configure(width=round(15 * s), sliderlength=round(28 * s))
         q = round(12 * s)
-        for c, _, _ in self.righe_bande:
+        for c, _, l2 in self.righe_bande:
             c.configure(width=q, height=q)
-        self.l_cartella.configure(wraplength=round(210 * s))
+            l2.configure(wraplength=round(220 * s))
+        self.l_cartella.configure(wraplength=round(240 * s))
+        for b in self.pulsanti_vista + [self.b_grigio]:
+            b.configure(font=(fam, base), padx=round(8 * s), pady=round(3 * s))
+        self.root.after_idle(self._adatta_lato)
         self.imp["testo"] = self.v_testo.get()
 
     # ------------------------------------------------------------------ registro e coda
@@ -292,6 +330,10 @@ class App:
                     self._fine_lavoro()
                     self.scrivi("ERRORE: " + val)
                     self.v_stato.set("Errore: vedi il registro qui sotto")
+                elif tipo == "nome":
+                    self._fine_lavoro()
+                    self.scrivi(val)
+                    self.v_stato.set("Oggetto non trovato: vedi il registro qui sotto")
                 elif tipo == "annullato":
                     self._fine_lavoro()
                     self.scrivi("Annullato.")
@@ -313,6 +355,11 @@ class App:
 
     def _fine_lavoro(self):
         self.lavoro = None
+        try:
+            self.barra.stop()
+            self.barra.configure(mode="determinate")
+        except Exception:
+            pass
         self.b_scarica.configure(state="normal")
         self.b_annulla.configure(state="disabled")
         if self.ris is not None and self.ris.presenti:
@@ -353,6 +400,8 @@ class App:
                     M.salva_immagini(ris, cart, grigio=False, avviso=lambda s: self.coda.put(("log", s)))
                     ris.cartella = cart
                 self.coda.put(("scaricato", ris))
+            except M.NomeNonTrovato as e:
+                self.coda.put(("nome", str(e)))
             except M.Annullato:
                 self.coda.put(("annullato", None))
             except Exception as e:
@@ -605,12 +654,35 @@ def autotest(con_rete=False):
                         return fits_finto(b.img * 100)
                 return fits_finto(np.random.default_rng(2).poisson(0.3, (300, 300)).astype(float))
 
+            # 2a) dal nome alle coordinate: alias italiano, NED simulato, nome sconosciuto
+            ned_orig = M._ned
+            chiesti = []
+
+            def ned_finto(nome):
+                chiesti.append(nome)
+                tab = {"Cassiopeia A": (350.85, 58.815, "Cassiopeia A"), "M 82": (148.96969, 69.67938, "MESSIER 082")}
+                return tab.get(nome)
+
+            M._ned = ned_finto
             M._scarica = finto
             msg = []
             try:
+                pos, ra, dec, _ = M.risolvi_nome("Cassiopea A", avviso=msg.append)
+                verifica(chiesti[0] == "Cassiopeia A" and abs(dec - 58.815) < 1e-6 and pos.startswith("350.85"),
+                         "«Cassiopea A» tradotto in «Cassiopeia A» e trovato con NED")
+                pos, ra, dec, _ = M.risolvi_nome("299.868, 40.734", avviso=msg.append)
+                verifica(pos == "299.868, 40.734" and ra is None, "coordinate scritte a mano passate così come sono")
+                try:
+                    M._scarica = lambda url, tempo_max=0: b"<html>SkyView images <script>"
+                    M.risolvi_nome("Oggetto Inesistente 123", avviso=msg.append)
+                    verifica(False, "nome sconosciuto: doveva dare un errore chiaro")
+                except M.NomeNonTrovato as e:
+                    verifica("Prova il nome inglese" in str(e), "nome sconosciuto: messaggio chiaro, nessuna banda chiesta")
+                M._scarica = finto
                 ris = M.scarica_tutto("M 82", 15, 300, avviso=msg.append)
             finally:
                 M._scarica = originale
+                M._ned = ned_orig
             r = {b.chiave: b for b in ris.bande}
             verifica(r["radio"].survey == "NVSS", "radio: FIRST vuoto → ripiego su NVSS")
             verifica(r["x"].survey == "RASS-Cnt Broad", "raggi X: PSPC non risponde / risponde HTML → RASS")
@@ -619,6 +691,12 @@ def autotest(con_rete=False):
             # 3) salvataggi con dati di prova (una banda mancante, una zona non coperta)
             ris = M.dati_di_prova(pixel=400)
         else:
+            for nome, ra0, dec0 in (("Cassiopea A", 350.85, 58.81), ("Cygnus A", 299.868, 40.734)):
+                try:
+                    _, ra, dec, descr = M.risolvi_nome(nome, avviso=log)
+                    verifica(abs(ra - ra0) < 0.1 and abs(dec - dec0) < 0.1, f"«{nome}» → {descr}")
+                except Exception as e:
+                    verifica(False, f"«{nome}»: {e}")
             log("Scarico M 82 da SkyView (campo 15′, 600 pixel)…")
             t0 = time.time()
             ris = M.scarica_tutto("M 82", 15, 600, avviso=log)

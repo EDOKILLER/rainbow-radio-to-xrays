@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 1.1 – motore (senza Tk e senza astropy).
+Arcobaleno 1.2 – motore (senza Tk e senza astropy).
 
 Scarica da SkyView (NASA/GSFC) lo stesso campo di cielo in sei bande, dal radio
 ai raggi X, già allineate sulla stessa griglia; le prepara per la visione
@@ -12,6 +12,7 @@ le composizioni a falsi colori, il video che attraversa lo spettro e il file
 """
 import concurrent.futures as cf
 import datetime as dt
+import json
 import math
 import os
 import re
@@ -31,7 +32,7 @@ try:
 except Exception:  # pragma: no cover - scipy c'è sia sul PC sia qui
     ndimage = None
 
-VERSIONE = "1.1"
+VERSIONE = "1.2"
 FIRMA = "© 2026 Edoardo Battistel"
 AGENTE = f"Arcobaleno/{VERSIONE} (programma didattico Astropy)"
 SKYVIEW = "https://skyview.gsfc.nasa.gov/cgi-bin/images"
@@ -286,6 +287,7 @@ class Risultato:
         self.bande = [Banda(b) for b in BANDE]
         self.ra = None
         self.dec = None
+        self.risolto = ""
         self.data = dt.datetime.now()
 
     @property
@@ -350,14 +352,123 @@ def _prova_banda(banda, oggetto, campo_gradi, pixel, pixel_arcsec, avviso, annul
     return h
 
 
+# ---------------------------------------------------------------------------
+# Dal nome alle coordinate (prima di chiedere le immagini)
+# ---------------------------------------------------------------------------
+NED_LOOKUP = "https://ned.ipac.caltech.edu/srs/ObjectLookup"
+TEMPO_MAX_NOME = 25
+
+# nomi italiani (o di uso comune) → nome che i cataloghi conoscono
+ALIAS = {
+    "cassiopea a": "Cassiopeia A", "cas a": "Cassiopeia A",
+    "cigno a": "Cygnus A", "cyg a": "Cygnus A",
+    "centauro a": "Centaurus A", "cen a": "Centaurus A",
+    "vergine a": "Virgo A", "toro a": "Taurus A", "perseo a": "Perseus A",
+    "ercole a": "Hercules A", "idra a": "Hydra A", "fornace a": "Fornax A",
+    "sagittario a": "Sagittarius A", "sagittario a*": "Sgr A*",
+    "nebulosa del granchio": "M 1", "granchio": "M 1", "crab": "M 1",
+    "galassia di andromeda": "M 31", "andromeda": "M 31",
+    "galassia del triangolo": "M 33", "triangolo": "M 33",
+    "nebulosa di orione": "M 42", "orione": "M 42",
+    "galassia vortice": "M 51", "vortice": "M 51",
+    "galassia sigaro": "M 82", "sigaro": "M 82",
+    "galassia di bode": "M 81", "bode": "M 81",
+    "galassia sombrero": "M 104", "sombrero": "M 104",
+    "galassia girandola": "M 101", "girandola": "M 101",
+    "nebulosa anello": "M 57", "anello": "M 57", "nebulosa ad anello": "M 57",
+    "nebulosa manubrio": "M 27", "manubrio": "M 27",
+    "nebulosa laguna": "M 8", "laguna": "M 8", "nebulosa aquila": "M 16", "aquila": "M 16",
+    "nebulosa omega": "M 17", "nebulosa trifida": "M 20", "trifida": "M 20",
+    "pleiadi": "M 45", "presepe": "M 44", "ammasso di ercole": "M 13",
+    "nebulosa testa di cavallo": "Barnard 33", "testa di cavallo": "Barnard 33",
+    "nebulosa elica": "NGC 7293", "elica": "NGC 7293",
+    "nebulosa velo": "NGC 6960", "velo": "NGC 6960",
+    "nebulosa rosetta": "NGC 2237", "rosetta": "NGC 2237",
+    "nebulosa bolla": "NGC 7635", "bolla": "NGC 7635",
+    "nebulosa nord america": "NGC 7000", "nord america": "NGC 7000",
+    "quintetto di stephan": "Stephan's Quintet", "antenne": "NGC 4038",
+    "eta carinae": "Eta Carinae", "eta carene": "Eta Carinae",
+    "supernova di tycho": "Tycho SNR", "tycho": "Tycho SNR",
+    "supernova di keplero": "Kepler SNR", "keplero": "Kepler SNR",
+    "sn 1987a": "SN 1987A", "3c 273": "3C 273", "3c273": "3C 273",
+}
+
+
+class NomeNonTrovato(Exception):
+    pass
+
+
+def _normalizza(s):
+    return " ".join(s.strip().lower().replace("’", "'").split())
+
+
+def sembra_coordinate(s):
+    """«299.87, 40.73», «19 59 28.3 +40 44 02», «19h59m28s +40d44m02s»…"""
+    t = s.strip()
+    return re.fullmatch(r"[+\-]?\d[\d\s.,:;+\-hmsd°'\"″′]*", t) is not None
+
+
+def _ned(nome):
+    dati = urllib.parse.urlencode({"json": json.dumps({"name": {"v": nome}})}).encode()
+    req = urllib.request.Request(NED_LOOKUP, data=dati, headers={"User-Agent": AGENTE,
+                                                                 "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=TEMPO_MAX_NOME) as r:
+        j = json.loads(r.read().decode("utf-8", "replace"))
+    if int(j.get("ResultCode", 0)) != 3:
+        return None
+    p = j["Preferred"]
+    return float(p["Position"]["RA"]), float(p["Position"]["Dec"]), str(p.get("Name", nome)).strip()
+
+
+def risolvi_nome(oggetto, avviso=print):
+    """
+    Restituisce (posizione per SkyView, ra, dec, descrizione).
+    Ordine: coordinate scritte dall'utente → nome tradotto/originale su NED →
+    nome tradotto/originale direttamente su SkyView (piccola immagine di prova).
+    """
+    if sembra_coordinate(oggetto):
+        return oggetto, None, None, "coordinate scritte a mano"
+    candidati = []
+    al = ALIAS.get(_normalizza(oggetto))
+    if al:
+        candidati.append(al)
+    candidati.append(oggetto.strip())
+    if al:
+        avviso(f"«{oggetto}» → «{al}» (nome usato dai cataloghi)")
+    for c in candidati:
+        try:
+            r = _ned(c)
+        except Exception as e:
+            avviso(f"NED non risponde per «{c}» ({type(e).__name__}): provo con SkyView")
+            r = None
+            break
+        if r:
+            ra, dec, nome = r
+            avviso(f"NED: «{c}» = {nome}, AR {ra:.5f}°, Dec {dec:+.5f}°")
+            return f"{ra:.6f},{dec:.6f}", ra, dec, f"{nome} (NED)"
+    for c in candidati:
+        try:
+            a, h = leggi_fits(_scarica(url_skyview("DSS2 Red", c, 0.05, 16), 60))
+            ra, dec = float(h["CRVAL1"]), float(h["CRVAL2"])
+            avviso(f"SkyView: «{c}» = AR {ra:.5f}°, Dec {dec:+.5f}°")
+            return f"{ra:.6f},{dec:.6f}", ra, dec, f"{c} (SkyView)"
+        except Exception:
+            continue
+    raise NomeNonTrovato(
+        f"Non trovo «{oggetto}» né su NED né su SkyView. Prova il nome inglese o di catalogo "
+        "(es. Cassiopeia A, M 1, NGC 7635, 3C 273) oppure le coordinate «AR, Dec» in gradi "
+        "(es. 350.85, 58.81).")
+
+
 def scarica_tutto(oggetto, campo_arcmin=15.0, pixel=800, avviso=print, annulla=None):
-    """Scarica le sei bande (3 alla volta). Restituisce un Risultato."""
+    """Trova le coordinate, poi scarica le sei bande (3 alla volta). Restituisce un Risultato."""
     ris = Risultato(oggetto, campo_arcmin, pixel)
     campo_gradi = campo_arcmin / 60.0
+    posizione, ris.ra, ris.dec, ris.risolto = risolvi_nome(oggetto, avviso)
     scadenza = time.time() + TEMPO_MAX_TOTALE
     avviso(f"Scarico «{oggetto}» da SkyView: campo {campo_arcmin:g}′, {pixel} × {pixel} pixel")
     with cf.ThreadPoolExecutor(max_workers=3) as ex:
-        futuri = {ex.submit(_prova_banda, b, oggetto, campo_gradi, pixel, ris.pixel_arcsec,
+        futuri = {ex.submit(_prova_banda, b, posizione, campo_gradi, pixel, ris.pixel_arcsec,
                             avviso, annulla, scadenza): b for b in ris.bande}
         for f in cf.as_completed(futuri):
             try:
@@ -377,7 +488,7 @@ def scarica_tutto(oggetto, campo_arcmin=15.0, pixel=800, avviso=print, annulla=N
     if annulla is not None and annulla.is_set():
         raise Annullato()
     if ris.ra is not None:
-        avviso(f"Centro usato da SkyView: AR {ris.ra:.5f}°, Dec {ris.dec:+.5f}°")
+        avviso(f"Centro: AR {ris.ra:.5f}°, Dec {ris.dec:+.5f}°")
     avviso(f"Bande disponibili: {len(ris.presenti)} su {len(ris.bande)}")
     return ris
 
@@ -766,7 +877,8 @@ def scrivi_info(ris, cartella):
          f"Data: {ris.data:%d/%m/%Y %H:%M}",
          f"Campo: {ris.campo_arcmin:g}′ ({ris.pixel} × {ris.pixel} pixel, {ris.pixel_arcsec:.2f}″/pixel)"]
     if ris.ra is not None:
-        r.append(f"Centro (J2000): AR {ris.ra:.6f}°, Dec {ris.dec:+.6f}°")
+        r.append(f"Centro (J2000): AR {ris.ra:.6f}°, Dec {ris.dec:+.6f}°"
+                 + (f" – {ris.risolto}" if getattr(ris, "risolto", "") else ""))
     r.append("Fonte: SkyView, NASA/GSFC (https://skyview.gsfc.nasa.gov)")
     r.append("")
     for i, b in enumerate(ris.bande, 1):

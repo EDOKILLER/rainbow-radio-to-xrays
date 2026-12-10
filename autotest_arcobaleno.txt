@@ -1,37 +1,47 @@
-Arcobaleno 1.1 – autotest con rete – 11/11/2026 08:53
+Arcobaleno 1.2 – autotest con rete – 11/11/2026 09:07
 Python 3.14.4, numpy 2.3.5, eseguibile: True
 ffmpeg: /usr/bin/ffmpeg
+«Cassiopea A» → «Cassiopeia A» (nome usato dai cataloghi)
+NED: «Cassiopeia A» = Cas A, AR 350.86646°, Dec +58.81178°
+  OK    «Cassiopea A» → Cas A (NED)
+NED: «Cygnus A» = Cygnus A, AR 299.86815°, Dec +40.73392°
+  OK    «Cygnus A» → Cygnus A (NED)
 Scarico M 82 da SkyView (campo 15′, 600 pixel)…
+NED: «M 82» = Messier 082, AR 148.97050°, Dec +69.67948°
 Scarico «M 82» da SkyView: campo 15′, 600 × 600 pixel
 Radio: chiedo VLA FIRST a SkyView («VLA FIRST (1.4 GHz)»)…
 Infrarosso medio: chiedo WISE a SkyView («WISE 22»)…
 Infrarosso vicino: chiedo 2MASS K a SkyView («2MASS-K»)…
-Radio: VLA FIRST non ha restituito un FITS (il FITS non contiene un'immagine; «SIMPLE = T /Primary Header created by MWRFITS v1.4 BITPIX = 16 / NAXIS = 1 / NAXIS1 = 1 /»)
+Radio: VLA FIRST non ha restituito un FITS (la risposta non è un file FITS; «Too Many Processes Too Many Processes 2026-11-11 03:07:54: Sorry, our system is overloaded with too many simultaneous requests at this time. Please al»)
 Radio: chiedo VLA NVSS a SkyView («NVSS»)…
-Infrarosso vicino: 2MASS K ✓ (copertura 100%)
-Visibile: chiedo DSS2 rosso a SkyView («DSS2 Red»)…
 Radio: VLA NVSS ✓ (copertura 100%)
-Ultravioletto: chiedo GALEX NUV a SkyView («GALEX Near UV»)…
-Visibile: DSS2 rosso ✓ (copertura 100%)
-Raggi X: chiedo ROSAT PSPC a SkyView («PSPC 0.6 Deg-Int»)…
-Ultravioletto: GALEX NUV ✓ (copertura 100%)
-Raggi X: ROSAT PSPC ✓ (copertura 100%)
+Visibile: chiedo DSS2 rosso a SkyView («DSS2 Red»)…
 Infrarosso medio: WISE ✓ (copertura 100%)
-Centro usato da SkyView: AR 148.96846°, Dec +69.67970°
+Ultravioletto: chiedo GALEX NUV a SkyView («GALEX Near UV»)…
+Infrarosso vicino: 2MASS K ✓ (copertura 100%)
+Raggi X: chiedo ROSAT PSPC a SkyView («PSPC 0.6 Deg-Int»)…
+Visibile: DSS2 rosso ✓ (copertura 100%)
+Raggi X: ROSAT PSPC non ha restituito un FITS (la risposta non è un file FITS; «Too Many Processes Too Many Processes 2026-11-11 03:08:03: Sorry, our system is overloaded with too many simultaneous requests at this time. Please al»)
+Raggi X: chiedo ROSAT PSPC a SkyView («PSPC 1.0 Deg-Int»)…
+Raggi X: ROSAT PSPC non ha restituito un FITS (la risposta non è un file FITS; «Too Many Processes Too Many Processes 2026-11-11 03:08:05: Sorry, our system is overloaded with too many simultaneous requests at this time. Please al»)
+Raggi X: chiedo ROSAT All-Sky Survey a SkyView («RASS-Cnt Broad»)…
+Ultravioletto: GALEX NUV ✓ (copertura 100%)
+Raggi X: ROSAT All-Sky Survey ✓ (copertura 87%)
+Centro: AR 148.97050°, Dec +69.67948°
 Bande disponibili: 6 su 6
-  tempo: 23 s
+  tempo: 22 s
   Radio              NVSS                 ok, copertura 100%
   Infrarosso medio   WISE 22              ok, copertura 100%
   Infrarosso vicino  2MASS-K              ok, copertura 100%
   Visibile           DSS2 Red             ok, copertura 100%
   Ultravioletto      GALEX Near UV        ok, copertura 100%
-  Raggi X            PSPC 0.6 Deg-Int     ok, copertura 100%
+  Raggi X            RASS-Cnt Broad       ok, copertura 87%
   OK    almeno 4 bande scaricate (6)
 Salvati 10 file in /home/edo/Scrivania/Astronomia/Arcobaleno/M_82_autotest
   OK    10 file salvati in /home/edo/Scrivania/Astronomia/Arcobaleno/M_82_autotest
   OK    file scarica_fits.sh
 Video creato: /home/edo/Scrivania/Astronomia/Arcobaleno/M_82_autotest/arcobaleno_prova.mp4
-  OK    video arcobaleno_prova.mp4 (0.8 MB, 3 s)
+  OK    video arcobaleno_prova.mp4 (0.9 MB, 3 s)
   classe della finestra: Arcobaleno (StartupWMClass=Arcobaleno)
   OK    finestra: cursore, falsi colori, tre mondi, testo 200 %, sfoglia
 ESITO: TUTTO OK

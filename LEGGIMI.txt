@@ -1,9 +1,12 @@
-ARCOBALENO 1.1 – lo stesso oggetto dal radio ai raggi X
+ARCOBALENO 1.2 – lo stesso oggetto dal radio ai raggi X
 © 2026 Edoardo Battistel
 
 COSA FA
 Scrivi il nome di un oggetto (es. M 82, Cygnus A, M 1) oppure le coordinate
 «AR, Dec» in gradi, scegli il campo in primi e premi «Scarica da SkyView».
+Prima il nome viene trasformato in coordinate con NED; molti nomi italiani
+sono tradotti da soli (Cassiopea A, Cigno A, Nebulosa del Granchio, Andromeda,
+Orione, Pleiadi…). Se il nome non si trova, il programma lo dice subito.
 Il programma chiede a SkyView (NASA/GSFC) sei immagini già allineate (stesso
 centro, stesso campo, stessi pixel):
 
@@ -32,8 +35,9 @@ DOVE SALVA
 LA FINESTRA
 - Cursore in basso: sfoglia lo spettro, sfumando da una banda all'altra.
   «▶ Sfoglia» lo fa scorrere da solo.
-- «Vista»: bande, Arcobaleno (falsi colori), Tre mondi.
-- «Bande in bianco e nero»: toglie la tinta di ogni banda.
+- Riga «Vista» sotto il cursore: bande, Arcobaleno (falsi colori), Tre mondi;
+  «Bianco e nero» toglie la tinta di ogni banda. I pulsanti crescono col testo.
+- L'elenco delle bande a destra scorre con la rotella se non ci sta.
 - «Dimensione testo»: da 100 a 200 % (predefinita 150 %).
 
 COMPILARE E INSTALLARE (Ubuntu)
