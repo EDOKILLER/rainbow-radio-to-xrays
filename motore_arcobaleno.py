@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 1.4 – motore (senza Tk e senza astropy).
+Arcobaleno 1.5 – motore (senza Tk e senza astropy).
 
 Scarica da SkyView (NASA/GSFC) lo stesso campo di cielo in sei bande, dal radio
 ai raggi X, già allineate sulla stessa griglia; le prepara per la visione
@@ -33,7 +33,7 @@ try:
 except Exception:  # pragma: no cover - scipy c'è sia sul PC sia qui
     ndimage = None
 
-VERSIONE = "1.4"
+VERSIONE = "1.5"
 FIRMA = "© 2026 Edoardo Battistel"
 AGENTE = f"Arcobaleno/{VERSIONE} (programma didattico Astropy)"
 SKYVIEW = "https://skyview.gsfc.nasa.gov/cgi-bin/images"
@@ -338,6 +338,7 @@ class Sportello:
         self.lock = threading.Lock()
         self.pausa_fino = 0.0
         self.attesa = 0.0
+        self.stato_occupato = False   # SkyView è stato sovraccarico almeno una volta in questa ricerca
 
     def aspetta(self, annulla, scadenza):
         while True:
@@ -351,6 +352,7 @@ class Sportello:
 
     def occupato(self):
         with self.lock:
+            self.stato_occupato = True
             self.attesa = min(max(self.attesa * 2, ATTESA_OCCUPATO), 60.0)
             self.pausa_fino = max(self.pausa_fino, time.time() + self.attesa)
             return self.attesa
@@ -372,6 +374,8 @@ def _chiedi(url, banda, sportello, avviso, annulla, scadenza):
             return None, "tempo massimo raggiunto aspettando SkyView"
         resto = scadenza - time.time()
         if resto < 5:
+            if sportello.stato_occupato:
+                banda.occupato = True
             return None, "tempo massimo raggiunto"
         try:
             with sportello.sem:
@@ -411,6 +415,8 @@ def _prova_banda(banda, oggetto, campo_gradi, pixel, pixel_arcsec, avviso, annul
         resto = scadenza - time.time()
         if resto < 5:
             banda.messaggio = "tempo massimo raggiunto"
+            if sportello.stato_occupato:
+                banda.occupato = True
             break
         avviso(f"{banda.nome}: chiedo {etichetta} a SkyView («{survey}»)…")
         dati, errore = _chiedi(url, banda, sportello, avviso, annulla, scadenza)
