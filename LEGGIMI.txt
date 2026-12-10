@@ -1,4 +1,4 @@
-ARCOBALENO 1.5 – lo stesso oggetto dal radio ai raggi X
+ARCOBALENO 2.0 – lo stesso oggetto dal radio ai raggi X
 © 2026 Edoardo Battistel
 
 COSA FA
@@ -25,6 +25,22 @@ risponde «Too Many Processes» (sovraccarico) il programma aspetta (8, 16, 32,
 60 secondi) e riprova la stessa survey; se resta sovraccarico, le bande mancanti
 dicono «SkyView sovraccarico» e il pulsante «Riprova le mancanti» le richiede
 più tardi senza riscaricare le altre. Le zone senza dati sono tratteggiate in grigio.
+
+ALTA RISOLUZIONE (dalla 2.0)
+Dopo lo scaricamento da SkyView, il pulsante «Alta risoluzione…» cerca negli
+archivi veri immagini migliori dello stesso campo:
+  MAST: Hubble, JWST, GALEX, Spitzer, Pan-STARRS      HEASARC: Chandra
+Ogni file va nella sua banda secondo la lunghezza d'onda. Si apre una tabella con
+telescopio, filtro, quanta parte del campo copre e la DIMENSIONE del file: spunti
+tu cosa scaricare (il migliore per banda è già proposto) e premi «Scarica e usa».
+I file vanno in una cartella temporanea, vengono riproiettati sulla griglia di
+SkyView (stesso centro, campo e pixel), uniti se sono più d'uno nella stessa banda
+e poi CANCELLATI. Dove l'alta risoluzione non arriva resta SkyView, raccordato nei
+toni; il bordo del campo ad alta risoluzione è tratteggiato. «Torna a SkyView»
+(nella stessa tabella) rimette le immagini di SkyView.
+Il file scarica_fits.sh contiene anche gli indirizzi dei file originali degli
+archivi, per scaricarli di nuovo per AutoAstroPipe.
+Attenzione: i file di Hubble e JWST possono pesare centinaia di MB o più.
 
 DOVE SALVA
 ~/Scrivania/Astronomia/Arcobaleno/<oggetto>/  (si cambia con «Cambia cartella…»)

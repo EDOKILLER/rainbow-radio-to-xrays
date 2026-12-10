@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 1.5 – lo stesso oggetto dal radio ai raggi X.
+Arcobaleno 2.0 – lo stesso oggetto dal radio ai raggi X.
 
 Scrivi il nome di un oggetto (es. «M 82»), premi «Scarica da SkyView»: il
 programma scarica sei bande già allineate, le salva come PNG con le composizioni
@@ -162,6 +162,8 @@ class App:
         self.b_annulla.pack(side="left", padx=4)
         self.b_riprova = ttk.Button(alto, text="Riprova le mancanti", command=self.riprova, state="disabled")
         self.b_riprova.pack(side="left", padx=4)
+        self.b_alta = ttk.Button(alto, text="Alta risoluzione…", command=self.alta, state="disabled")
+        self.b_alta.pack(side="left", padx=4)
         cb = ttk.Combobox(alto, values=DIMENSIONI_TESTO, textvariable=self.v_testo, width=7, state="readonly")
         cb.pack(side="right")
         cb.bind("<<ComboboxSelected>>", lambda _e: self.imposta_testo())
@@ -278,6 +280,7 @@ class App:
         except Exception:
             s = 1.5
         base = round(10 * s)
+        self._scala_testo = s
         for nome in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont",
                      "TkSmallCaptionFont", "TkIconFont", "TkTooltipFont"):
             try:
@@ -322,6 +325,10 @@ class App:
                     self.scrivi(val)
                 elif tipo == "prog":
                     self.barra["value"] = val
+                elif tipo == "stato":
+                    self.v_stato.set(val)
+                elif tipo == "candidati":
+                    self._dialogo_alta(val)
                 elif tipo == "scaricato":
                     self._scaricato(val)
                 elif tipo == "video":
@@ -351,6 +358,7 @@ class App:
         self.annulla.clear()
         self.b_scarica.configure(state="disabled")
         self.b_riprova.configure(state="disabled")
+        self.b_alta.configure(state="disabled")
         self.b_video.configure(state="disabled")
         self.b_annulla.configure(state="normal")
         self.barra["value"] = 0
@@ -369,6 +377,8 @@ class App:
             self.b_video.configure(state="normal")
         mancano = self.ris is not None and len(self.ris.presenti) < len(self.ris.bande)
         self.b_riprova.configure(state="normal" if mancano else "disabled")
+        ok = self.ris is not None and bool(self.ris.presenti) and self.ris.ra is not None
+        self.b_alta.configure(state="normal" if ok else "disabled")
 
     def riprova(self):
         """Riprova solo le bande mancanti dello stesso oggetto (stesso campo e pixel)."""
@@ -398,6 +408,148 @@ class App:
     def annulla_lavoro(self):
         self.annulla.set()
         self.v_stato.set("Annullo…")
+
+    # ------------------------------------------------------------------ alta risoluzione
+    def alta(self):
+        """Cerca negli archivi (MAST, HEASARC) immagini migliori delle bande di SkyView."""
+        if self.lavoro is not None or self.ris is None or not self.ris.presenti:
+            return
+        import alta_risoluzione as A
+        ris = self.ris
+        self._inizio_lavoro(f"Cerco immagini ad alta risoluzione di {ris.oggetto} (MAST e HEASARC)…")
+        self.barra.configure(mode="indeterminate")
+        self.barra.start(30)
+
+        def lavoro():
+            try:
+                per_banda = A.cerca_candidati(ris, avviso=lambda s: self.coda.put(("log", s)), annulla=self.annulla)
+                self.coda.put(("candidati", per_banda))
+            except M.Annullato:
+                self.coda.put(("annullato", None))
+            except Exception as e:
+                self.coda.put(("errore", f"{e}\n{traceback.format_exc()}"))
+
+        self.lavoro = threading.Thread(target=lavoro, daemon=True)
+        self.lavoro.start()
+
+    def _dialogo_alta(self, per_banda):
+        """Tabella dei file possibili: si spuntano quelli da scaricare (si vede la dimensione)."""
+        import alta_risoluzione as A
+        tk, ttk = self.tk, self.ttk
+        self._fine_lavoro()
+        if not per_banda:
+            self.v_stato.set("Negli archivi non ci sono immagini migliori di SkyView per questo campo.")
+            self.scrivi("Alta risoluzione: nessun file utile trovato.")
+            return
+        s = getattr(self, "_scala_testo", 1.5)
+        fam = getattr(self, "famiglia", "Sans")
+        d = tk.Toplevel(self.root)
+        d.title(f"Alta risoluzione – {self.ris.oggetto}   ·   {FIRMA}")
+        d.transient(self.root)
+        d.geometry(f"{round(900 * s)}x{round(420 * s)}")
+        st = ttk.Style(d)
+        st.configure("Alta.Treeview", rowheight=round(20 * s), font=(fam, round(10 * s)))
+        st.configure("Alta.Treeview.Heading", font=(fam, round(10 * s), "bold"))
+        ttk.Label(d, text="Spunta i file da scaricare (clic sulla riga). Vengono riproiettati sul campo di "
+                          "SkyView e poi cancellati.", wraplength=round(860 * s)).pack(anchor="w", padx=10, pady=(8, 4))
+        colonne = [("sel", "✔", 4), ("banda", "Banda", 14), ("tel", "Telescopio", 11), ("strum", "Strumento · filtro", 22),
+                   ("lung", "λ", 9), ("cop", "Copre", 7), ("dim", "Dimensione", 11), ("data", "Data", 11)]
+        fr = ttk.Frame(d)
+        fr.pack(fill="both", expand=True, padx=10)
+        albero = ttk.Treeview(fr, columns=[c for c, _, _ in colonne], show="headings", style="Alta.Treeview")
+        for c, t, w in colonne:
+            albero.heading(c, text=t)
+            albero.column(c, width=round(w * 9 * s), anchor="center" if c in ("sel", "cop") else "w")
+        sb = ttk.Scrollbar(fr, orient="vertical", command=albero.yview)
+        albero.configure(yscrollcommand=sb.set)
+        albero.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        righe = {}
+        nomi = {b.chiave: b.nome for b in self.ris.bande}
+        for b in M.BANDE:
+            for c in per_banda.get(b["chiave"], []):
+                cop = "?" if c["copertura"] is None else f"{c['copertura'] * 100:.0f}%"
+                dim = A.formatta_dimensione(c["dimensione"]) + (" ~" if c.get("nota") else "")
+                iid = albero.insert("", "end", values=(
+                    "✔" if c["scelto"] else "", nomi[b["chiave"]], c["telescopio"],
+                    f"{c['strumento']} · {c['filtro']}", c["lunghezza"], cop, dim, c["data"]))
+                righe[iid] = c
+        l_tot = ttk.Label(d, text="")
+        l_tot.pack(anchor="w", padx=10, pady=4)
+
+        def aggiorna():
+            sel = [c for c in righe.values() if c["scelto"]]
+            tot = sum(c["dimensione"] or 0 for c in sel)
+            l_tot.configure(text=f"Spuntati: {len(sel)} file, in tutto {A.formatta_dimensione(tot)}"
+                                 + (" (alcune dimensioni sono sconosciute)" if any(c["dimensione"] is None for c in sel) else ""))
+
+        def clic(ev):
+            iid = albero.identify_row(ev.y)
+            if iid in righe:
+                c = righe[iid]
+                c["scelto"] = not c["scelto"]
+                albero.set(iid, "sel", "✔" if c["scelto"] else "")
+                aggiorna()
+
+        albero.bind("<Button-1>", clic)
+        aggiorna()
+        bf = ttk.Frame(d)
+        bf.pack(fill="x", padx=10, pady=(0, 10))
+
+        def vai():
+            scelti = [c for c in righe.values() if c["scelto"]]
+            if not scelti:
+                l_tot.configure(text="Non hai spuntato nessun file.")
+                return
+            d.destroy()
+            self._applica_alta(scelti)
+
+        def torna():
+            n = A.torna_a_skyview(self.ris)
+            d.destroy()
+            if n:
+                self._risalva(f"Tornato a SkyView per {n} bande.")
+
+        ttk.Button(bf, text="Scarica e usa i file spuntati", command=vai).pack(side="left")
+        if any(getattr(b, "alta", None) for b in self.ris.bande):
+            ttk.Button(bf, text="Torna a SkyView", command=torna).pack(side="left", padx=8)
+        ttk.Button(bf, text="Chiudi", command=d.destroy).pack(side="right")
+        self._dialogo = d
+
+    def _applica_alta(self, scelti):
+        import alta_risoluzione as A
+        ris = self.ris
+        self._inizio_lavoro(f"Scarico {len(scelti)} file ad alta risoluzione…")
+
+        def pr(f, testo):
+            self.coda.put(("prog", f))
+            self.coda.put(("stato", testo))
+
+        def lavoro():
+            try:
+                A.applica(ris, scelti, avviso=lambda s: self.coda.put(("log", s)), annulla=self.annulla, progresso=pr)
+                cart = getattr(ris, "cartella", None) or os.path.join(self.cartella, M.nome_cartella(ris.oggetto))
+                M.salva_immagini(ris, cart, avviso=lambda s: self.coda.put(("log", s)))
+                ris.cartella = cart
+                self.coda.put(("scaricato", ris))
+            except M.Annullato:
+                self.coda.put(("annullato", None))
+            except Exception as e:
+                self.coda.put(("errore", f"{e}\n{traceback.format_exc()}"))
+
+        self.lavoro = threading.Thread(target=lavoro, daemon=True)
+        self.lavoro.start()
+
+    def _risalva(self, testo):
+        ris = self.ris
+        cart = getattr(ris, "cartella", None) or os.path.join(self.cartella, M.nome_cartella(ris.oggetto))
+        try:
+            M.salva_immagini(ris, cart, avviso=self.scrivi)
+        except Exception as e:
+            self.scrivi(f"Non riesco a salvare: {e}")
+        self.scrivi(testo)
+        self.mostra(ris)
+        self.v_stato.set(testo)
 
     # ------------------------------------------------------------------ azioni
     def scarica(self):
@@ -461,7 +613,9 @@ class App:
         self.cartella_oggetto = getattr(ris, "cartella", None)
         for (q, l1, l2), b in zip(self.righe_bande, ris.bande):
             l1.configure(text=f"{b.nome} – {b.lunghezza}")
-            if b.presente:
+            if getattr(b, "alta", None):
+                l2.configure(text=f"{b.etichetta} – {b.messaggio}")
+            elif b.presente:
                 l2.configure(text=f"{b.etichetta} – copertura {b.info.get('copertura', 0) * 100:.0f}%")
                 q.configure(bg="#%02x%02x%02x" % b.colore)
             else:
@@ -477,6 +631,7 @@ class App:
             self.cursore.configure(state="disabled")
             self.b_play.configure(state="disabled")
         self.b_apri.configure(state="normal" if self.cartella_oggetto else "disabled")
+        self.b_alta.configure(state="normal" if n and ris.ra is not None and self.lavoro is None else "disabled")
         self.v_t.set(0.0)
         self.richiedi_ridisegno(ricalcola=True, forza=True)
 
@@ -756,6 +911,62 @@ def autotest(con_rete=False):
                      "ultravioletto: GALEX vuoto → Swift UVOT, lunghezza d'onda aggiornata")
             verifica(len(ris.presenti) == 6, f"bande presenti: {len(ris.presenti)} su 6")
             verifica(abs(ris.dec - 69.67938) < 1e-4, "centro letto dall'intestazione")
+            # 2b) «Alta risoluzione» con archivi simulati: un'osservazione Hubble che copre metà campo
+            try:
+                import alta_risoluzione as A
+                base = M.dati_di_prova(pixel=240)
+                g = A.Griglia.da_risultato(base)
+                n = g.n
+                xs = np.array([0, n / 2, n / 2, 0])
+                ys = np.array([0, 0, n - 1, n - 1])
+                ra_v, dec_v = g.pix2world(xs, ys)
+                poli = "POLYGON ICRS " + " ".join(f"{a:.6f} {d:.6f}" for a, d in zip(ra_v, dec_v))
+                rac, decc = g.pix2world(np.array([n / 4]), np.array([(n - 1) / 2]))
+                righe_cone = [
+                    dict(obsid="1", obs_collection="HST", dataproduct_type="image", intentType="science",
+                         dataRights="PUBLIC", instrument_name="ACS/WFC", filters="F555W", em_min=5e-7, em_max=6e-7,
+                         s_region=poli, calib_level=3, t_min=55000, t_exptime=1000, obs_id="j1"),
+                    dict(obsid="2", obs_collection="JWST", dataproduct_type="image", intentType="science",
+                         dataRights="PUBLIC", instrument_name="NIRSPEC", filters="F100LP", em_min=1e-6, em_max=2e-6,
+                         s_region=poli, calib_level=3, t_min=59000, t_exptime=100, obs_id="n1")]
+                prodotti = [dict(productFilename="j1_wht.fits", dataURI="mast:HST/product/j1_wht.fits", size=9,
+                                 productType="SCIENCE", calib_level=3),
+                            dict(productFilename="j1_drz.fits", dataURI="mast:HST/product/j1_drz.fits", size=1234567,
+                                 productType="SCIENCE", calib_level=3)]
+                orig = (A.mast, A.interroga_heasarc, A.scarica_file)
+                A.mast = lambda serv, par, annulla=None, pagine=0: righe_cone if serv == "Mast.Caom.Cone" else prodotti
+                A.interroga_heasarc = lambda q, annulla=None: []
+                scala = base.pixel_arcsec / 2 / 3600
+                nn = n                                   # metà larghezza, a pixel dimezzati
+                yy, xx = np.mgrid[0:2 * nn, 0:nn]
+                gal = 50 * np.exp(-(((xx - nn) / 30.0) ** 2 + ((yy - nn) / 12.0) ** 2)) + 1.0
+
+                def scarica_finto(url, dest, *a, **k):
+                    with open(dest, "wb") as f:
+                        f.write(fits_finto(gal[::-1], ra=float(rac[0]), dec=float(decc[0]), scala_gradi=scala))
+                A.scarica_file = scarica_finto
+                try:
+                    per_banda = A.cerca_candidati(base, avviso=msg.append)
+                    vis = per_banda.get("visibile", [])
+                    verifica(len(vis) == 1 and vis[0]["nome_file"] == "j1_drz.fits" and vis[0]["dimensione"] == 1234567
+                             and 0.4 < (vis[0]["copertura"] or 0) < 0.6 and "ir_vicino" not in per_banda,
+                             "alta risoluzione: Hubble trovato (file drz, dimensione, copre metà campo), NIRSpec escluso")
+                    A.applica(base, vis, avviso=msg.append)
+                    bv = [b for b in base.bande if b.chiave == "visibile"][0]
+                    verifica(bool(bv.alta) and bv.etichetta.startswith("Hubble F555W") and bv.impronta is not None
+                             and 0.4 < bv.impronta.mean() < 0.6 and bv.img is not None,
+                             "alta risoluzione: riproiettato sulla griglia, metà campo, resto da SkyView")
+                    cart_a = os.path.join(tmp, "alta")
+                    M.salva_immagini(base, cart_a, avviso=msg.append)
+                    sh_a = open(os.path.join(cart_a, "scarica_fits.sh"), encoding="utf-8").read()
+                    verifica("mast.stsci.edu/api/v0.1/Download/file?uri=mast:HST/product/j1_drz.fits" in sh_a,
+                             "alta risoluzione: il .sh scarica il file originale di MAST")
+                    verifica(A.torna_a_skyview(base) == 1 and not bv.alta and bv.etichetta.endswith("(prova)"),
+                             "«Torna a SkyView» rimette la banda di SkyView")
+                finally:
+                    A.mast, A.interroga_heasarc, A.scarica_file = orig
+            except ImportError as e:
+                verifica(False, f"alta risoluzione: manca {e}")
             # 3) salvataggi con dati di prova (una banda mancante, una zona non coperta)
             ris = M.dati_di_prova(pixel=400)
         else:
@@ -772,6 +983,24 @@ def autotest(con_rete=False):
             for b in ris.bande:
                 log(f"  {b.nome:18s} {b.survey or '-':20s} {b.messaggio}")
             verifica(len(ris.presenti) >= 4, f"almeno 4 bande scaricate ({len(ris.presenti)})")
+            try:
+                import alta_risoluzione as A
+                t1 = time.time()
+                per_banda = A.cerca_candidati(ris, avviso=log)
+                for k, lista in per_banda.items():
+                    for c in lista[:3]:
+                        log(f"    {k:10s} {c['telescopio']:10s} {c['strumento'][:14]:14s} {c['filtro'][:12]:12s} "
+                            f"copre {0 if c['copertura'] is None else c['copertura'] * 100:3.0f}%  "
+                            f"{A.formatta_dimensione(c['dimensione']):>8s}  {c['nome_file'][:50]}")
+                verifica(len(per_banda) >= 2, f"alta risoluzione: file trovati in {len(per_banda)} bande "
+                                              f"({time.time() - t1:.0f} s)")
+                chandra = [c for c in per_banda.get("x", []) if c["tipo"] == "chandra"][:1]
+                if chandra:
+                    A.applica(ris, chandra, avviso=log)
+                    bx = [b for b in ris.bande if b.chiave == "x"][0]
+                    verifica(bool(bx.alta), "alta risoluzione: Chandra scaricato, riproiettato e usato")
+            except Exception as e:
+                verifica(False, f"alta risoluzione: {e}\n{traceback.format_exc()}")
         cart = os.path.join(tmp, M.nome_cartella(ris.oggetto)) if not con_rete else \
             os.path.join(M.cartella_predefinita(), M.nome_cartella(ris.oggetto) + "_autotest")
         file = M.salva_immagini(ris, cart, avviso=log)
@@ -812,6 +1041,14 @@ def autotest(con_rete=False):
                     app.imposta_testo()
                     app.v_vista.set("bande")
                     app.riproduci()
+                elif n == 5:
+                    import alta_risoluzione as A
+                    c = A._candidato(banda="visibile", telescopio="Hubble", strumento="ACS/WFC", filtro="F555W",
+                                     lunghezza="0,55 µm", copertura=0.5, dimensione=1234567, data="2010-01-01",
+                                     scelto=True, nome_file="j1_drz.fits", url="https://esempio/j1_drz.fits")
+                    app._dialogo_alta({"visibile": [c]})
+                    passi.append(5 if getattr(app, "_dialogo", None) is not None else "errore: niente dialogo")
+                    app._dialogo.destroy()
                 elif n == 6:
                     passi.append(app.foto is not None)
                     app.v_testo.set(app.imp.get("testo_prima", "150 %"))
@@ -829,7 +1066,8 @@ def autotest(con_rete=False):
         root.mainloop()
         errori = [p for p in passi if isinstance(p, str)]
         verifica(not errori and passi and passi[-1] is True,
-                 "finestra: cursore, falsi colori, tre mondi, testo 200 %, sfoglia" + (f" – {errori}" if errori else ""))
+                 "finestra: cursore, falsi colori, tre mondi, testo 200 %, sfoglia, tabella alta risoluzione"
+                 + (f" – {errori}" if errori else ""))
     except Exception as e:
         verifica(False, f"finestra: {e}\n{traceback.format_exc()}")
 

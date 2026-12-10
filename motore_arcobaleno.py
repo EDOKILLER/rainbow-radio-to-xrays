@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Arcobaleno 1.5 – motore (senza Tk e senza astropy).
+Arcobaleno 2.0 – motore (senza Tk e senza astropy).
 
 Scarica da SkyView (NASA/GSFC) lo stesso campo di cielo in sei bande, dal radio
 ai raggi X, già allineate sulla stessa griglia; le prepara per la visione
@@ -33,7 +33,7 @@ try:
 except Exception:  # pragma: no cover - scipy c'è sia sul PC sia qui
     ndimage = None
 
-VERSIONE = "1.5"
+VERSIONE = "2.0"
 FIRMA = "© 2026 Edoardo Battistel"
 AGENTE = f"Arcobaleno/{VERSIONE} (programma didattico Astropy)"
 SKYVIEW = "https://skyview.gsfc.nasa.gov/cgi-bin/images"
@@ -173,9 +173,12 @@ def _liscia(a, valido, sigma_px):
     return np.where(valido, out, a)
 
 
-def zone_non_coperte(a):
-    """Pixel senza dati: NaN oppure grandi zone di zeri esatti (bordi delle survey)."""
+def zone_non_coperte(a, zeri_validi=False):
+    """Pixel senza dati: NaN oppure grandi zone di zeri esatti (bordi delle survey).
+    Con zeri_validi (raggi X: lo zero vuol dire «nessun fotone») contano solo i NaN."""
     nan = ~np.isfinite(a)
+    if zeri_validi:
+        return nan
     zeri = np.isfinite(a) & (a == 0)
     if ndimage is not None and zeri.any():
         grandi = ndimage.binary_opening(zeri, structure=np.ones((9, 9), bool))
@@ -219,9 +222,9 @@ def riempi_buchi(a, buchi, scoperto):
     return a
 
 
-def prepara_banda(a, liscia_arcsec=0.0, pixel_arcsec=1.0):
+def prepara_banda(a, liscia_arcsec=0.0, pixel_arcsec=1.0, zeri_validi=False):
     """Da immagine grezza a valori 0–1 (scala asinh). Restituisce (img, scoperto, info)."""
-    scoperto = zone_non_coperte(a)
+    scoperto = zone_non_coperte(a, zeri_validi)
     buchi = buchi_interni(scoperto)
     n_buchi = int(buchi.sum())
     if n_buchi:
@@ -279,6 +282,9 @@ class Banda:
         self.info = {}
         self.messaggio = ""
         self.occupato = False
+        self.grezza = None          # immagine SkyView non elaborata (riga 0 in alto, NaN = senza dati)
+        self.alta = None            # elenco dei file d'archivio usati («Alta risoluzione»)
+        self.impronta = None        # pixel coperti dall'alta risoluzione (None = tutto il campo)
 
     @property
     def presente(self):
@@ -287,7 +293,7 @@ class Banda:
     def titolo(self):
         if not self.presente:
             return f"{self.nome} – non disponibile"
-        return f"{self.nome} · {self.etichetta} · {self.lunghezza}"
+        return f"{self.nome} · {self.etichetta} · {self.lunghezza}" + (" · alta risoluzione" if self.alta else "")
 
 
 class Risultato:
@@ -435,9 +441,11 @@ def _prova_banda(banda, oggetto, campo_gradi, pixel, pixel_arcsec, avviso, annul
             testo = " ".join(testo.split())[:150]
             avviso(f"{banda.nome}: {etichetta} non ha restituito un FITS ({e}; «{testo}»)")
             continue
-        img, scoperto, info = prepara_banda(a, liscia, pixel_arcsec)
+        img, scoperto, info = prepara_banda(a, liscia, pixel_arcsec, zeri_validi=banda.chiave == "x")
+        grezza = a.astype(np.float32)
+        grezza[scoperto] = np.nan
         candidato = (info.get("copertura_centro", 0), info.get("copertura", 0), survey, etichetta, url, img,
-                     scoperto, info, h, lunghezza)
+                     scoperto, info, h, lunghezza, grezza)
         if img is not None and info["copertura_centro"] >= 0.5:
             migliore = candidato
             break
@@ -451,9 +459,10 @@ def _prova_banda(banda, oggetto, campo_gradi, pixel, pixel_arcsec, avviso, annul
             banda.messaggio = "nessuna survey copre questo oggetto"
         avviso(f"{banda.nome}: {banda.messaggio}")
         return None
-    _, _, survey, etichetta, url, img, scoperto, info, h, lunghezza = migliore
+    _, _, survey, etichetta, url, img, scoperto, info, h, lunghezza, grezza = migliore
     banda.survey, banda.etichetta, banda.url = survey, etichetta, url
     banda.lunghezza = lunghezza
+    banda.grezza = grezza            # valori originali di SkyView (per completare l'alta risoluzione)
     banda.img, banda.scoperto, banda.info = img, scoperto, info
     banda.messaggio = f"ok, copertura {info['copertura'] * 100:.0f}%"
     avviso(f"{banda.nome}: {etichetta} ✓ (copertura {info['copertura'] * 100:.0f}%)")
@@ -646,6 +655,14 @@ def colora(banda, grigio=False):
     if banda.scoperto is not None and banda.scoperto.any():
         t = _tratteggio(*y.shape)
         rgb = np.where(banda.scoperto[..., None], t, rgb)
+    imp = getattr(banda, "impronta", None)
+    if imp is not None and ndimage is not None and imp.any():
+        bordo = imp & ~ndimage.binary_erosion(imp, iterations=1)
+        bordo = ndimage.binary_dilation(bordo, iterations=max(1, imp.shape[0] // 500))
+        hh, ww = imp.shape
+        yy, xx = np.mgrid[0:hh, 0:ww]
+        tratto = ((xx + yy) // max(4, hh // 100)) % 2 == 0
+        rgb[bordo & tratto] = (0.85, 0.85, 0.85)
     return rgb.astype(np.float32)
 
 
@@ -935,7 +952,15 @@ def salva_immagini(ris, cartella, lato=None, grigio=False, avviso=print):
     sf = Sfogliatore(ris, lato, grigio)
     for k, b in enumerate(sf.bande):
         q = sf.quadro(k)
-        nome = os.path.join(cartella, f"{sf.indici[k] + 1}_{b.chiave}_{nome_cartella(b.etichetta)}.png")
+        prefisso = f"{sf.indici[k] + 1}_{b.chiave}_"
+        nome = os.path.join(cartella, prefisso + nome_cartella(b.etichetta) + ".png")
+        # l'immagine di questa banda da un'altra fonte (SkyView ↔ alta risoluzione) viene sostituita
+        for vecchio in os.listdir(cartella):
+            if vecchio.startswith(prefisso) and vecchio.endswith(".png") and os.path.join(cartella, vecchio) != nome:
+                try:
+                    os.remove(os.path.join(cartella, vecchio))
+                except OSError:
+                    pass
         q.save(nome, optimize=True)
         scritti.append(nome)
     for nome, q in quadri_composizioni(ris, lato):
@@ -958,7 +983,8 @@ def scrivi_sh(ris, cartella):
         f"# {FIRMA}",
         f"# Creato il {ris.data:%d/%m/%Y %H:%M}. Campo {ris.campo_arcmin:g}′, griglia comune (TAN, J2000).",
         "# Uso:  bash scarica_fits.sh [pixel]      (predefinito: " + str(ris.pixel) + ")",
-        "# Tutte le immagini escono già allineate: stesso centro, stesso campo, stessi pixel.",
+        "# Le immagini di SkyView escono già allineate (stesso centro, campo e pixel); i file",
+        "# «alta risoluzione» sono gli originali degli archivi (Hubble, JWST, Chandra…), da allineare.",
         "",
         'CARTELLA="$(cd "$(dirname "$0")" && pwd)/fits"',
         f'PIXEL="${{1:-{ris.pixel}}}"',
@@ -979,6 +1005,17 @@ def scrivi_sh(ris, cartella):
     ]
     campo_gradi = ris.campo_arcmin / 60.0
     for i, b in enumerate(ris.bande, 1):
+        if b.alta:
+            righe.append(f"# {i}. {b.nome}, {b.lunghezza} – ALTA RISOLUZIONE (file originali dell'archivio)")
+            for j, c in enumerate(b.alta):
+                nome = re.sub(r"[^\w.\-]+", "_", c.get("nome_file") or f"{i}_{b.chiave}_{j}.fits")
+                righe.append(f'scarica "{os.path.splitext(nome)[0]}" "{c["url"]}"')
+            sk = getattr(b, "skyview", None) or {}
+            if sk.get("survey"):
+                url = url_skyview(sk["survey"], pos, campo_gradi, 0).replace("Pixels=0", "Pixels=${PIXEL}")
+                righe.append(f'# scarica "{i}_{b.chiave}_{nome_cartella(sk.get("etichetta") or "skyview")}" "{url}"')
+            righe.append("")
+            continue
         if b.presente:
             sv = [(b.survey, b.etichetta)] + [(x[0], x[1]) for x in b.d["survey"] if x[0] != b.survey]
             attiva = True
@@ -1013,7 +1050,12 @@ def scrivi_info(ris, cartella):
     r.append("Fonte: SkyView, NASA/GSFC (https://skyview.gsfc.nasa.gov)")
     r.append("")
     for i, b in enumerate(ris.bande, 1):
-        if b.presente:
+        if b.alta:
+            r.append(f"{i}. {b.nome}, {b.lunghezza}: ALTA RISOLUZIONE – {b.messaggio}")
+            for c in b.alta:
+                r.append(f"     {c['telescopio']} {c['strumento']} {c['filtro']}, {c.get('data', '')}, "
+                         f"pixel {c.get('scala_sorgente', 0):.2f}″ – {c['url']}")
+        elif b.presente:
             r.append(f"{i}. {b.nome}, {b.lunghezza}: {b.etichetta} [{b.survey}] – "
                      f"copertura {b.info.get('copertura', 0) * 100:.0f}%")
         else:

@@ -1,0 +1,49 @@
+Arcobaleno 2.0 – autotest con rete – 11/11/2026 11:32
+Python 3.14.4, numpy 2.3.5, eseguibile: True
+ffmpeg: /usr/bin/ffmpeg
+«Cassiopea A» → «Cassiopeia A» (nome usato dai cataloghi)
+NED: «Cassiopeia A» = Cas A, AR 350.86646°, Dec +58.81178°
+  OK    «Cassiopea A» → Cas A (NED)
+NED: «Cygnus A» = Cygnus A, AR 299.86815°, Dec +40.73392°
+  OK    «Cygnus A» → Cygnus A (NED)
+Scarico M 82 da SkyView (campo 15′, 600 pixel)…
+NED: «M 82» = Messier 082, AR 148.97050°, Dec +69.67948°
+Scarico «M 82» da SkyView: campo 15′, 600 × 600 pixel
+Radio: chiedo VLA FIRST a SkyView («VLA FIRST (1.4 GHz)»)…
+Infrarosso medio: chiedo WISE a SkyView («WISE 22»)…
+Radio: VLA FIRST non ha restituito un FITS (il FITS non contiene un'immagine; «SIMPLE = T /Primary Header created by MWRFITS v1.4 BITPIX = 16 / NAXIS = 1 / NAXIS1 = 1 /»)
+Radio: chiedo VLA NVSS a SkyView («NVSS»)…
+Infrarosso medio: WISE ✓ (copertura 100%)
+Infrarosso vicino: chiedo 2MASS K a SkyView («2MASS-K»)…
+Radio: VLA NVSS ✓ (copertura 100%)
+Visibile: chiedo DSS2 rosso a SkyView («DSS2 Red»)…
+Visibile: DSS2 rosso ✓ (copertura 100%)
+Ultravioletto: chiedo GALEX NUV a SkyView («GALEX Near UV»)…
+Infrarosso vicino: 2MASS K ✓ (copertura 100%)
+Raggi X: chiedo ROSAT PSPC a SkyView («PSPC 0.6 Deg-Int»)…
+Ultravioletto: GALEX NUV ✓ (copertura 100%)
+Raggi X: ROSAT PSPC ✓ (copertura 100%)
+Centro: AR 148.97050°, Dec +69.67948°
+Bande disponibili: 6 su 6
+  tempo: 54 s
+  Radio              NVSS                 ok, copertura 100%
+  Infrarosso medio   WISE 22              ok, copertura 100%
+  Infrarosso vicino  2MASS-K              ok, copertura 100%
+  Visibile           DSS2 Red             ok, copertura 100%
+  Ultravioletto      GALEX Near UV        ok, copertura 100%
+  Raggi X            PSPC 0.6 Deg-Int     ok, copertura 100%
+  OK    almeno 4 bande scaricate (6)
+MAST: cerco immagini entro 7.5′ (Hubble, JWST, GALEX, Spitzer, Pan-STARRS)…
+HEASARC: cerco osservazioni Chandra ACIS…
+HEASARC: 0 osservazioni Chandra utili
+MAST: 0 immagini utili
+Alta risoluzione: 0 file possibili in 0 bande
+  ERRORE alta risoluzione: file trovati in 0 bande (14 s)
+Salvati 10 file in /home/edo/Scrivania/Astronomia/Arcobaleno/M_82_autotest
+  OK    10 file salvati in /home/edo/Scrivania/Astronomia/Arcobaleno/M_82_autotest
+  OK    file scarica_fits.sh
+Video creato: /home/edo/Scrivania/Astronomia/Arcobaleno/M_82_autotest/arcobaleno_prova.mp4
+  OK    video arcobaleno_prova.mp4 (0.8 MB, 4 s)
+  classe della finestra: Arcobaleno (StartupWMClass=Arcobaleno)
+  OK    finestra: cursore, falsi colori, tre mondi, testo 200 %, sfoglia, tabella alta risoluzione
+ESITO: CI SONO ERRORI
